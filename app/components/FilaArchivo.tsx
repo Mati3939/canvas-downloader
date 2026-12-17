@@ -12,7 +12,7 @@ export function FilaArchivo({ archivo }: { archivo: Archivo }) {
   return (
     <li className="flex items-center justify-between gap-3 border-b border-borde py-2 last:border-0">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium text-texto">
+        <span className="text-sm font-medium text-texto [overflow-wrap:anywhere]">
           {archivo.name}
         </span>
         <span className="text-xs text-texto-2">

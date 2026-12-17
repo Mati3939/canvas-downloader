@@ -31,7 +31,7 @@ export function FilaTarea({
               <span className="truncate">{nombreRamo}</span>
             </span>
           ) : null}
-          <span className="text-sm font-medium text-texto">
+          <span className="text-sm font-medium text-texto [overflow-wrap:anywhere]">
             {tarea.name || "Sin titulo"}
           </span>
         </div>

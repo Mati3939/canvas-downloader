@@ -89,7 +89,7 @@ export default async function PaginaAnuncio({
           <span className="text-xs font-medium uppercase tracking-wide text-texto-2">
             Anuncio
           </span>
-          <h1 className="text-xl font-semibold text-texto">
+          <h1 className="text-xl font-semibold text-texto [overflow-wrap:anywhere]">
             {anuncio.title || "Sin titulo"}
           </h1>
           <p className="text-xs text-texto-2">

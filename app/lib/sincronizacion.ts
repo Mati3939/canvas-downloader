@@ -92,3 +92,39 @@ export function avisoSincronizacion(
   }
   return null;
 }
+
+export type EstadoConexion = { texto: string; tono: "ok" | "alerta" | "espera" };
+
+/**
+ * Como se ve una conexion ya guardada en Ajustes: "Conectado", un problema
+ * concreto, o que todavia no corre la primera sincronizacion.
+ */
+export function estadoConexion(
+  tipo: "canvas" | "calendario",
+  config: ConfigSync,
+  ahora: Date,
+): EstadoConexion {
+  if (tipo === "canvas") {
+    if (config.canvas_estado === "token_invalido") return { texto: "Token rechazado", tono: "alerta" };
+    if (config.canvas_token_expira && diasHasta(config.canvas_token_expira, ahora) < 0) {
+      return { texto: "Token vencido", tono: "alerta" };
+    }
+    if (config.canvas_estado === "error") return { texto: "Con problemas", tono: "alerta" };
+    if (config.canvas_estado === "ok") return { texto: "Conectado", tono: "ok" };
+    return { texto: "Por sincronizar", tono: "espera" };
+  }
+  if (config.calendario_estado === "direccion_invalida") return { texto: "Dirección rechazada", tono: "alerta" };
+  if (config.calendario_estado === "error") return { texto: "Con problemas", tono: "alerta" };
+  if (config.calendario_estado === "ok") return { texto: "Conectado", tono: "ok" };
+  return { texto: "Por sincronizar", tono: "espera" };
+}
+
+/** "udd.instructure.com" a partir de la direccion guardada. */
+export function anfitrion(url: string | null): string {
+  if (!url) return "";
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}

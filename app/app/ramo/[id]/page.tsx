@@ -179,7 +179,7 @@ export default async function PaginaRamo({
           style={{ borderColor: color }}
         >
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-xl font-semibold text-texto lg:text-2xl">
+            <h1 className="min-w-0 text-xl font-semibold text-texto [overflow-wrap:anywhere] lg:text-2xl">
               {curso.name}
             </h1>
             {curso.role === "ta" ? (

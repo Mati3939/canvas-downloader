@@ -20,7 +20,7 @@ export function FilaAnuncio({ anuncio }: { anuncio: AnuncioResumen }) {
         href={`/anuncio/${anuncio.canvas_id}`}
         className="flex flex-col gap-1 presionable rounded-2xl bg-superficie p-4 shadow-tarjeta hover:bg-superficie-2"
       >
-        <span className="text-sm font-medium text-texto">
+        <span className="text-sm font-medium text-texto [overflow-wrap:anywhere]">
           {anuncio.title || "Sin titulo"}
         </span>
         <span className="text-xs text-texto-2">

@@ -74,7 +74,7 @@ export default async function PaginaGrabacion({ params }: { params: Promise<{ id
 
         <header className="flex flex-col gap-2">
           <div className="flex items-start justify-between gap-3">
-            <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance text-texto">{g.title}</h1>
+            <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance text-texto [overflow-wrap:anywhere]">{g.title}</h1>
             <span className="pt-1.5">
               <PastillaEstado estado={estado} />
             </span>
