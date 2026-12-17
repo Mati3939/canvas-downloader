@@ -18,7 +18,7 @@ export function FilaAnuncio({ anuncio }: { anuncio: AnuncioResumen }) {
     <li>
       <Link
         href={`/anuncio/${anuncio.canvas_id}`}
-        className="flex flex-col gap-1 rounded-xl border border-borde bg-superficie p-4 transition-colors hover:border-borde-fuerte hover:bg-superficie-2"
+        className="flex flex-col gap-1 presionable rounded-2xl bg-superficie p-4 shadow-tarjeta hover:bg-superficie-2"
       >
         <span className="text-sm font-medium text-texto">
           {anuncio.title || "Sin titulo"}

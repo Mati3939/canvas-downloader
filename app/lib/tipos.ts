@@ -13,6 +13,10 @@ export type Curso = {
   position: number | null;
   initial_published_at: string | null;
   updated_at: string;
+  /** Migracion 0003: el usuario puede esconder un ramo desde Ajustes. */
+  visible?: boolean;
+  /** Migracion 0003: false si ya no aparece entre los ramos activos de Canvas. */
+  activo?: boolean;
 };
 
 export type Anuncio = {

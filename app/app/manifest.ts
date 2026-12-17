@@ -4,11 +4,11 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Better Canvas",
     short_name: "Better Canvas",
-    description: "Resumen de tus ramos de Canvas, sin entrar a Canvas.",
+    description: "Tus ramos de Canvas y tus clases grabadas, en un solo lugar.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0b0f16",
-    theme_color: "#0b0f16",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [
       {
         src: "/icons/icon-192.png",

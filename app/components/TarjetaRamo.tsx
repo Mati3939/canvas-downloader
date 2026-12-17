@@ -10,7 +10,7 @@ export function TarjetaRamo({ curso }: { curso: Curso }) {
   return (
     <Link
       href={`/ramo/${curso.canvas_id}`}
-      className="group flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-borde bg-superficie py-3 pr-4 pl-0 transition-colors hover:border-borde-fuerte hover:bg-superficie-2"
+      className="group flex items-center justify-between gap-2 overflow-hidden presionable rounded-2xl bg-superficie py-3 pr-4 pl-0 shadow-tarjeta hover:bg-superficie-2"
     >
       <span className="flex min-w-0 items-center gap-3">
         <span

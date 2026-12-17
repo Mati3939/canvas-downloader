@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { AvisoSincronizacion } from "@/components/AvisoSincronizacion";
 import { Encabezado } from "@/components/Encabezado";
 import { EstadoTrabajador } from "@/components/EstadoTrabajador";
 import { MensajeError } from "@/components/MensajeError";
 import { FilaEvento } from "@/components/FilaEvento";
 import { FilaTarea } from "@/components/FilaTarea";
 import { Novedad } from "@/components/Novedad";
+import { TarjetaClaseAhora } from "@/components/TarjetaClaseAhora";
 import { TarjetaRamo } from "@/components/TarjetaRamo";
+import { momentoClase } from "@/lib/clases";
 import { colorRamo } from "@/lib/colores";
 import { MS_POR_DIA } from "@/lib/fechas";
 import {
@@ -22,6 +25,11 @@ import {
   ramoDeEvento,
   type EventoResumen,
 } from "@/lib/horario";
+import {
+  avisoSincronizacion,
+  COLUMNAS_CONFIG_SYNC,
+  type ConfigSync,
+} from "@/lib/sincronizacion";
 import { createClient } from "@/lib/supabase/server";
 import {
   COLUMNAS_TAREA_RESUMEN,
@@ -48,6 +56,7 @@ export default async function Home() {
     corridaRes,
     entregasRes,
     eventosRes,
+    configRes,
   ] = await Promise.all([
     supabase
       .from("courses")
@@ -87,6 +96,10 @@ export default async function Home() {
         new Date(ahora.getTime() + DIAS_ENTREGAS * MS_POR_DIA).toISOString(),
       )
       .order("start_at", { ascending: true }),
+    supabase
+      .from("sync_config")
+      .select(COLUMNAS_CONFIG_SYNC)
+      .maybeSingle(),
   ]);
 
   const error =
@@ -106,7 +119,14 @@ export default async function Home() {
     return <MensajeError mensaje={MENSAJE_ERROR} />;
   }
 
-  const cursos = (cursosRes.data ?? []) as Curso[];
+  // Los ramos escondidos en Ajustes o que ya no estan activos en Canvas no
+  // se muestran (las columnas pueden no existir si falta la migracion 0003).
+  const cursos = ((cursosRes.data ?? []) as Curso[]).filter(
+    (c) => c.visible !== false && c.activo !== false,
+  );
+  // Sin la migracion 0003 la tabla no existe: se trata como sin configurar.
+  const config = configRes.error ? null : (configRes.data as ConfigSync | null);
+  const aviso = avisoSincronizacion(config, ahora);
   const anuncios = (anunciosRes.data ?? []) as AnuncioParaNovedades[];
   const tareas = (tareasRes.data ?? []) as TareaParaNovedades[];
   const archivos = (archivosRes.data ?? []) as Archivo[];
@@ -128,6 +148,9 @@ export default async function Home() {
   const eventos = (eventosRes.data ?? []) as EventoResumen[];
   const hoy = claveDia(ahora);
   const eventosHoy = eventos.filter((e) => claveDia(e.start_at) === hoy);
+  const momento = momentoClase(eventos, ahora);
+  const cursoMomento =
+    momento.tipo === "nada" ? null : ramoDeEvento(momento.clase.title, cursos);
   const evaluaciones = eventos.filter(
     (e) => e.kind === "evaluacion" && new Date(e.end_at) > ahora,
   );
@@ -169,23 +192,33 @@ export default async function Home() {
       <Encabezado />
       <main className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col gap-8 px-4 py-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-10 lg:px-8 lg:py-10 2xl:grid-cols-[minmax(0,1fr)_400px] 2xl:px-12">
         <div className="contents lg:flex lg:flex-col lg:gap-8 2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-x-8 2xl:gap-y-8">
+          <div className="order-0 flex flex-col gap-3 2xl:col-span-2 2xl:max-w-3xl">
+            <TarjetaClaseAhora
+              momento={momento}
+              color={cursoMomento ? colorRamo(cursoMomento) : undefined}
+              nombreRamo={cursoMomento?.name}
+              ahora={ahora}
+            />
+            {aviso ? <AvisoSincronizacion aviso={aviso} /> : null}
+          </div>
+
           <section className="order-1 flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-2">
-              <h1 className="text-base font-semibold text-texto">
+              <h2 className="text-[20px] font-bold tracking-tight text-texto">
                 Hoy{" "}
                 <span className="font-normal text-texto-2 capitalize">
                   · {nombreDia(hoy)}
                 </span>
-              </h1>
+              </h2>
               <Link
                 href="/horario"
-                className="text-xs font-medium text-acento hover:underline"
+                className="text-[15px] text-acento"
               >
-                Ver horario →
+                Ver horario
               </Link>
             </div>
             {eventosHoy.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-borde px-4 py-3 text-sm text-texto-2">
+              <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
                 Hoy no tienes clases ni evaluaciones en tu calendario.
               </p>
             ) : (
@@ -203,11 +236,11 @@ export default async function Home() {
           </section>
 
           <section className="order-2 flex flex-col gap-3">
-            <h2 className="text-base font-semibold text-texto">
+            <h2 className="text-[20px] font-bold tracking-tight text-texto">
               Proximas entregas y evaluaciones
             </h2>
             {pendientes.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-borde px-4 py-3 text-sm text-texto-2">
+              <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
                 No hay entregas con fecha ni evaluaciones en los proximos{" "}
                 {DIAS_ENTREGAS} dias.
               </p>
@@ -219,9 +252,9 @@ export default async function Home() {
           </section>
 
           <section className="order-4 flex flex-col gap-3 2xl:col-span-2">
-            <h2 className="text-base font-semibold text-texto">Lo nuevo</h2>
+            <h2 className="text-[20px] font-bold tracking-tight text-texto">Lo nuevo</h2>
             {novedades.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-borde px-4 py-3 text-sm text-texto-2">
+              <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
                 No hay nada nuevo en los ultimos {DIAS_LO_NUEVO} dias.
               </p>
             ) : (
@@ -240,7 +273,7 @@ export default async function Home() {
           </section>
         </div>
         <aside className="order-3 flex flex-col gap-3 lg:sticky lg:top-16">
-          <h2 className="text-base font-semibold text-texto">Tus ramos</h2>
+          <h2 className="text-[20px] font-bold tracking-tight text-texto">Tus ramos</h2>
           {cursos.length === 0 ? (
             <p className="text-sm text-texto-2">
               Todavia no hay ramos sincronizados.

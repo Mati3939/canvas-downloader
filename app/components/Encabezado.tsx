@@ -1,30 +1,47 @@
-import Link from "next/link";
+"use client";
 
-/** Barra superior comun a las paginas con sesion. */
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { PESTANAS, pestanaActiva } from "@/components/BarraPestanas";
+
+/**
+ * Barra superior translucida comun a las paginas con sesion. En el
+ * telefono solo muestra el nombre (las secciones van en la barra de
+ * pestanas de abajo); en escritorio lleva la navegacion.
+ */
 export function Encabezado() {
+  const pathname = usePathname();
   return (
-    <header className="sticky top-0 z-10 border-b border-borde bg-fondo/85 backdrop-blur">
+    <header className="material-fondo sticky top-0 z-20 border-b border-borde/60 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-12 w-full max-w-[1800px] items-center justify-between px-4 lg:px-8 2xl:px-12">
         <Link
           href="/"
-          className="flex items-center gap-2 text-sm font-semibold text-texto"
+          className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-texto"
         >
-          <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-acento" />
+          <span
+            aria-hidden
+            className="h-6 w-6 rounded-[7px] bg-gradient-to-br from-acento to-[#5e5ce6] shadow-sm"
+          />
           Better Canvas
         </Link>
-        <nav className="flex items-center gap-1 text-sm">
-          <Link
-            href="/"
-            className="rounded-md px-2.5 py-1 text-texto-2 hover:bg-superficie-2 hover:text-texto"
-          >
-            Inicio
-          </Link>
-          <Link
-            href="/horario"
-            className="rounded-md px-2.5 py-1 text-texto-2 hover:bg-superficie-2 hover:text-texto"
-          >
-            Horario
-          </Link>
+        <nav className="hidden items-center gap-1 text-sm md:flex">
+          {PESTANAS.map(({ href, etiqueta }) => {
+            const activa = pestanaActiva(pathname, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={activa ? "page" : undefined}
+                className={`presionable rounded-full px-3 py-1.5 ${
+                  activa
+                    ? "bg-superficie font-medium text-texto shadow-tarjeta"
+                    : "text-texto-2 hover:text-texto"
+                }`}
+              >
+                {etiqueta}
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </header>

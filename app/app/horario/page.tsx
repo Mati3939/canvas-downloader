@@ -112,7 +112,7 @@ export default async function PaginaHorario({
         </header>
 
         {sinEventos ? (
-          <p className="rounded-xl border border-dashed border-borde px-4 py-3 text-sm text-texto-2">
+          <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
             No hay clases ni evaluaciones esta semana en tu Google Calendar. Si
             esperabas verlas, revisa que el PC haya sincronizado y que Google
             este autorizado con permiso de Calendar.

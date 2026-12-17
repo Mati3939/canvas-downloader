@@ -1,0 +1,62 @@
+export type Grabacion = {
+  id: string;
+  course_id: number | null;
+  calendar_google_id: string | null;
+  title: string;
+  started_at: string;
+  ended_at: string | null;
+  status: "grabando" | "subida" | "transcrita" | "error";
+  transcript: string | null;
+  summary_md: string | null;
+};
+
+export type ParteResumen = {
+  idx: number;
+  status: "pendiente" | "procesando" | "transcrita" | "error";
+  duration_s: number;
+  attempts: number;
+  last_error: string | null;
+};
+
+export const COLUMNAS_GRABACION_LISTA =
+  "id, course_id, calendar_google_id, title, started_at, ended_at, status, recording_parts(idx, status, duration_s, attempts, last_error)";
+
+export type EstadoVisible = {
+  texto: string;
+  tono: "rojo" | "acento" | "exito" | "aviso" | "neutro";
+  enProceso: boolean;
+};
+
+/** Como se le muestra al usuario el estado de una grabacion. */
+export function estadoVisible(
+  g: Pick<Grabacion, "status">,
+  partes: Pick<ParteResumen, "status">[],
+): EstadoVisible {
+  const listas = partes.filter((p) => p.status === "transcrita").length;
+  switch (g.status) {
+    case "transcrita":
+      return { texto: "Transcrita", tono: "exito", enProceso: false };
+    case "error":
+      return { texto: "Con errores", tono: "aviso", enProceso: false };
+    case "grabando":
+      return { texto: "Grabando", tono: "rojo", enProceso: true };
+    case "subida":
+      return {
+        texto: partes.length ? `Transcribiendo ${listas}/${partes.length}` : "Subiendo",
+        tono: "acento",
+        enProceso: true,
+      };
+  }
+}
+
+/** Duracion total sumando las partes, en minutos redondeados. */
+export function minutosGrabados(partes: Pick<ParteResumen, "duration_s">[]): number {
+  return Math.round(partes.reduce((s, p) => s + Number(p.duration_s), 0) / 60);
+}
+
+export function textoDuracion(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}

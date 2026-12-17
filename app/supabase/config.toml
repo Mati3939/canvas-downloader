@@ -1,0 +1,11 @@
+# Configuracion minima para desplegar las edge functions con la CLI de
+# Supabase (`supabase functions deploy --project-ref <ref>`).
+#
+# Las funciones validan ellas mismas quien llama (el cron con CRON_SECRET o
+# el usuario con su sesion), por eso no se pide JWT en la puerta.
+
+[functions.sincronizar]
+verify_jwt = false
+
+[functions.transcribir]
+verify_jwt = false

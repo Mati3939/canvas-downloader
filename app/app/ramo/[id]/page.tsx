@@ -305,7 +305,7 @@ export default async function PaginaRamo({
                       <details
                         key={`${grupo.source}-${grupo.etiqueta}`}
                         open
-                        className="mb-3 break-inside-avoid rounded-xl border border-borde bg-superficie p-4"
+                        className="mb-3 break-inside-avoid rounded-2xl bg-superficie p-4 shadow-tarjeta"
                       >
                         <summary className="cursor-pointer text-sm font-semibold text-texto">
                           {grupo.etiqueta}

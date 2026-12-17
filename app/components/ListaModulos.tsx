@@ -62,7 +62,7 @@ export function ListaModulos({
         return (
           <li
             key={modulo.canvas_id}
-            className="mb-3 break-inside-avoid rounded-xl border border-borde bg-superficie p-4"
+            className="mb-3 break-inside-avoid rounded-2xl bg-superficie p-4 shadow-tarjeta"
           >
             <details open>
               <summary className="cursor-pointer text-sm font-semibold text-texto">
