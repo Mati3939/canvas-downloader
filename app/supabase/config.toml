@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.transcribir]
 verify_jwt = false
+
+[functions.avisos]
+verify_jwt = false

@@ -7,6 +7,7 @@ functions hacen su trabajo en la nube, programadas con `pg_cron`.
 |---|---|---|
 | `sincronizar` | Lee Canvas (ramos activos, anuncios, tareas, modulos, archivos) y el horario desde la direccion iCal de Google Calendar, y los publica en las mismas tablas que usaba el PC. | Cada hora, y con "Sincronizar" en Ajustes. |
 | `transcribir` | Transcribe con Gemini las partes de 10 minutos de cada clase grabada y junta la transcripcion completa. | Al subir cada parte, y cada 2 minutos si queda algo pendiente. |
+| `avisos` | Avisos al celular (Web Push): clase que empieza, anuncios nuevos y entregas o pruebas a menos de 24 horas. Crea su propio par de claves VAPID la primera vez. | Cada 5 minutos, solo si alguien activo los avisos. |
 
 El token de Canvas y la direccion del calendario los pega el usuario en
 **Ajustes** de la app. Se guardan en `sync_secrets`, una tabla que el
@@ -26,11 +27,11 @@ navegador puede escribir (por `guardar_config_sync`) pero nunca leer.
    select vault.create_secret('https://<ref>.supabase.co', 'project_url');
    select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'cron_secret');
    ```
-   y aplicar `0004_tareas_programadas.sql`. Las funciones comparan el header
+   y aplicar `0004_tareas_programadas.sql` y despues `0005_avisos.sql`. Las funciones comparan el header
    del cron con ese secreto de Vault, asi que no hay que copiarlo a ningun lado.
 5. **Desplegar las funciones** desde `app/`:
    ```bash
-   npx supabase functions deploy sincronizar transcribir --project-ref <ref>
+   npx supabase functions deploy sincronizar transcribir avisos --project-ref <ref>
    ```
 6. En la app, **Ajustes**: pegar la direccion de Canvas, un token nuevo con su
    fecha de vencimiento y la direccion secreta iCal del calendario del horario.
@@ -44,7 +45,7 @@ Las funciones son Deno:
 ```bash
 cd app/supabase/functions
 npx deno test --allow-env --allow-read --allow-net _shared/
-npx deno check sincronizar/index.ts transcribir/index.ts
+npx deno check sincronizar/index.ts transcribir/index.ts avisos/index.ts
 ```
 
 ## Notas

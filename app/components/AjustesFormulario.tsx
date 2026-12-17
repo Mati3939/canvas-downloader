@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { AjustesAvisos, type PreferenciasAvisos } from "@/components/AjustesAvisos";
+import { Grupo, Interruptor } from "@/components/GrupoAjustes";
 import { IconoCheck, IconoChevron, IconoRefrescar } from "@/components/Iconos";
 import { tiempoRelativo } from "@/lib/fechas";
 import { anfitrion, diasHasta, estadoConexion, type ConfigSync, type EstadoConexion } from "@/lib/sincronizacion";
@@ -9,19 +11,6 @@ import { createClient } from "@/lib/supabase/client";
 import type { CorridaTrabajador } from "@/lib/tipos";
 
 type CursoAjuste = { canvas_id: number; name: string; visible: boolean };
-
-/** Grupo de ajustes estilo iOS: titulo chico arriba, tarjeta y nota abajo. */
-function Grupo({ titulo, nota, children }: { titulo: string; nota?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className="px-4 text-[13px] tracking-wide text-texto-2 uppercase">{titulo}</h2>
-      <div className="divide-y divide-borde/80 overflow-hidden rounded-[20px] bg-superficie shadow-tarjeta">
-        {children}
-      </div>
-      {nota ? <p className="px-4 text-[13px] leading-snug text-texto-2">{nota}</p> : null}
-    </section>
-  );
-}
 
 function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
   return (
@@ -34,35 +23,6 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
 
 const entrada =
   "w-full min-w-0 flex-1 bg-transparent text-[16px] text-texto placeholder:text-texto-3 focus:outline-none";
-
-function Interruptor({
-  activo,
-  alCambiar,
-  etiqueta,
-}: {
-  activo: boolean;
-  alCambiar: (v: boolean) => void;
-  etiqueta: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={activo}
-      aria-label={etiqueta}
-      onClick={() => alCambiar(!activo)}
-      className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200 ${
-        activo ? "bg-exito" : "bg-superficie-2"
-      }`}
-    >
-      <span
-        className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgb(0_0_0/0.15)] transition-transform duration-200 ${
-          activo ? "translate-x-5" : ""
-        }`}
-      />
-    </button>
-  );
-}
 
 function BotonPrincipal({
   children,
@@ -132,11 +92,13 @@ export function AjustesFormulario({
   faltaMigracion,
   cursos,
   corrida,
+  preferenciasAvisos,
 }: {
   config: ConfigSync | null;
   faltaMigracion: boolean;
   cursos: CursoAjuste[];
   corrida: CorridaTrabajador | null;
+  preferenciasAvisos: PreferenciasAvisos | null;
 }) {
   const router = useRouter();
   const [canvasUrl, setCanvasUrl] = useState(config?.canvas_url ?? "");
@@ -380,6 +342,8 @@ export function AjustesFormulario({
           </>
         )}
       </Grupo>
+
+      <AjustesAvisos preferencias={preferenciasAvisos} />
 
       <Grupo titulo="Sincronización" nota={nota("sync") ?? "Se actualiza sola cada hora, aunque el PC esté apagado."}>
         <div className="flex items-center justify-between gap-3 px-4 py-3">

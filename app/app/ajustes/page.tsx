@@ -6,7 +6,7 @@ import type { CorridaTrabajador, Curso } from "@/lib/tipos";
 
 export default async function PaginaAjustes() {
   const supabase = await createClient();
-  const [configRes, cursosRes, corridaRes] = await Promise.all([
+  const [configRes, cursosRes, corridaRes, avisosRes] = await Promise.all([
     supabase.from("sync_config").select(COLUMNAS_CONFIG_SYNC).maybeSingle(),
     supabase
       .from("courses")
@@ -20,6 +20,7 @@ export default async function PaginaAjustes() {
       .order("finished_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("avisos_preferencias").select("clases, anuncios, entregas").maybeSingle(),
   ]);
 
   const cursos = ((cursosRes.data ?? []) as Curso[]).filter((c) => c.activo !== false);
@@ -34,6 +35,7 @@ export default async function PaginaAjustes() {
           faltaMigracion={Boolean(configRes.error)}
           cursos={cursos.map((c) => ({ canvas_id: c.canvas_id, name: c.name, visible: c.visible !== false }))}
           corrida={(corridaRes.data ?? null) as CorridaTrabajador | null}
+          preferenciasAvisos={avisosRes.error ? null : (avisosRes.data ?? null)}
         />
       </main>
     </>
