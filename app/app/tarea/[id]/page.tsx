@@ -93,7 +93,7 @@ export default async function PaginaTarea({
           <span className="text-xs font-medium uppercase tracking-wide text-texto-2">
             Tarea
           </span>
-          <h1 className="text-xl font-semibold text-texto">
+          <h1 className="text-xl font-semibold text-texto [overflow-wrap:anywhere]">
             {tarea.name || "Sin titulo"}
           </h1>
           <p className="text-sm text-texto">

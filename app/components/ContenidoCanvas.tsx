@@ -7,7 +7,7 @@ export function ContenidoCanvas({ html }: { html: string }) {
   }
   return (
     <div
-      className="contenido-canvas text-sm leading-6 text-texto"
+      className="contenido-canvas text-sm leading-6 text-texto [overflow-wrap:anywhere]"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

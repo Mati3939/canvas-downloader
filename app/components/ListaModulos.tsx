@@ -65,14 +65,14 @@ export function ListaModulos({
             className="mb-3 break-inside-avoid rounded-2xl bg-superficie p-4 shadow-tarjeta"
           >
             <details open>
-              <summary className="cursor-pointer text-sm font-semibold text-texto">
+              <summary className="cursor-pointer text-sm font-semibold text-texto [overflow-wrap:anywhere]">
                 {modulo.name}
               </summary>
               <ul className="mt-2 flex flex-col gap-1.5 pl-1">
                 {itemsDelModulo.map((item) => {
                   const href = enlaceItem(item, archivosPorId);
                   return (
-                    <li key={item.canvas_id} className="text-sm">
+                    <li key={item.canvas_id} className="text-sm [overflow-wrap:anywhere]">
                       {href ? (
                         <a
                           href={href}

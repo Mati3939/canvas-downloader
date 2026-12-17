@@ -27,7 +27,7 @@ export function Novedad({
 }) {
   const tipo = TIPO[novedad.tipo];
   const claseTitulo =
-    "text-sm font-medium text-texto underline-offset-2 hover:underline";
+    "min-w-0 text-sm font-medium text-texto [overflow-wrap:anywhere] underline-offset-2 hover:underline";
   return (
     <li className="flex flex-col gap-1.5 rounded-2xl bg-superficie p-4 shadow-tarjeta">
       <div className="flex items-center justify-between gap-2">
@@ -66,7 +66,7 @@ export function Novedad({
                 href={adjunto.drive_url ?? adjunto.canvas_url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-acento underline-offset-2 hover:underline"
+                className="text-xs text-acento [overflow-wrap:anywhere] underline-offset-2 hover:underline"
               >
                 📎 {adjunto.name}
               </a>

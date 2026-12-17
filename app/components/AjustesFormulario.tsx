@@ -2,32 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { IconoCheck, IconoRefrescar } from "@/components/Iconos";
+import { AjustesAvisos, type PreferenciasAvisos } from "@/components/AjustesAvisos";
+import { Grupo, Interruptor } from "@/components/GrupoAjustes";
+import { IconoCheck, IconoChevron, IconoRefrescar } from "@/components/Iconos";
 import { tiempoRelativo } from "@/lib/fechas";
-import { diasHasta, type ConfigSync } from "@/lib/sincronizacion";
+import { anfitrion, diasHasta, estadoConexion, type ConfigSync, type EstadoConexion } from "@/lib/sincronizacion";
 import { createClient } from "@/lib/supabase/client";
 import type { CorridaTrabajador } from "@/lib/tipos";
 
 type CursoAjuste = { canvas_id: number; name: string; visible: boolean };
 
-/** Grupo de ajustes estilo iOS: titulo chico arriba, tarjeta y nota abajo. */
-function Grupo({ titulo, nota, children }: { titulo: string; nota?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className="px-4 text-[13px] tracking-wide text-texto-2 uppercase">{titulo}</h2>
-      <div className="divide-y divide-borde/80 overflow-hidden rounded-[20px] bg-superficie shadow-tarjeta">{children}</div>
-      {nota ? <p className="px-4 text-[13px] leading-snug text-texto-2">{nota}</p> : null}
-    </section>
-  );
-}
-
-function Campo({
-  etiqueta,
-  children,
-}: {
-  etiqueta: string;
-  children: ReactNode;
-}) {
+function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
   return (
     <label className="flex min-h-12 flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
       <span className="shrink-0 text-[15px] text-texto sm:w-36">{etiqueta}</span>
@@ -39,28 +24,11 @@ function Campo({
 const entrada =
   "w-full min-w-0 flex-1 bg-transparent text-[16px] text-texto placeholder:text-texto-3 focus:outline-none";
 
-function Interruptor({ activo, alCambiar, etiqueta }: { activo: boolean; alCambiar: (v: boolean) => void; etiqueta: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={activo}
-      aria-label={etiqueta}
-      onClick={() => alCambiar(!activo)}
-      className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200 ${
-        activo ? "bg-exito" : "bg-superficie-2"
-      }`}
-    >
-      <span
-        className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgb(0_0_0/0.15)] transition-transform duration-200 ${
-          activo ? "translate-x-5" : ""
-        }`}
-      />
-    </button>
-  );
-}
-
-function BotonPrincipal({ children, ocupado, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { ocupado?: boolean }) {
+function BotonPrincipal({
+  children,
+  ocupado,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { ocupado?: boolean }) {
   return (
     <button
       {...props}
@@ -72,16 +40,65 @@ function BotonPrincipal({ children, ocupado, ...props }: React.ButtonHTMLAttribu
   );
 }
 
+const TONO: Record<EstadoConexion["tono"], string> = {
+  ok: "bg-exito-suave text-exito",
+  alerta: "bg-rojo-suave text-rojo",
+  espera: "bg-superficie-2 text-texto-2",
+};
+
+/** Lo que ya esta guardado: que es, un detalle y si funciona. */
+function Resumen({ titulo, detalle, estado }: { titulo: string; detalle: ReactNode; estado: EstadoConexion }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[16px] font-medium text-texto [overflow-wrap:anywhere]">{titulo}</span>
+        <span className="text-[13px] leading-snug text-texto-2">{detalle}</span>
+      </span>
+      <span
+        className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold ${TONO[estado.tono]}`}
+      >
+        {estado.tono === "ok" ? <IconoCheck className="h-3.5 w-3.5" /> : null}
+        {estado.texto}
+      </span>
+    </div>
+  );
+}
+
+/** Fila estilo iOS que abre el formulario para cambiar lo guardado. */
+function FilaCambiar({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="presionable flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-[16px] text-acento hover:bg-superficie-2"
+    >
+      {children}
+      <IconoChevron className="h-4 w-4 text-texto-3" />
+    </button>
+  );
+}
+
+function BotonSecundario(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      {...props}
+      className="presionable flex h-12 w-full items-center justify-center rounded-2xl bg-superficie-2 text-[16px] font-semibold text-texto disabled:opacity-50"
+    />
+  );
+}
+
 export function AjustesFormulario({
   config,
   faltaMigracion,
   cursos,
   corrida,
+  preferenciasAvisos,
 }: {
   config: ConfigSync | null;
   faltaMigracion: boolean;
   cursos: CursoAjuste[];
   corrida: CorridaTrabajador | null;
+  preferenciasAvisos: PreferenciasAvisos | null;
 }) {
   const router = useRouter();
   const [canvasUrl, setCanvasUrl] = useState(config?.canvas_url ?? "");
@@ -92,6 +109,8 @@ export function AjustesFormulario({
   const [guardando, setGuardando] = useState<"canvas" | "horario" | null>(null);
   const [mensaje, setMensaje] = useState<{ donde: string; ok: boolean; texto: string } | null>(null);
   const [sincronizando, setSincronizando] = useState(false);
+  const [editandoCanvas, setEditandoCanvas] = useState(!config?.canvas_configurado);
+  const [editandoHorario, setEditandoHorario] = useState(!config?.calendario_configurado);
   const [visibles, setVisibles] = useState(() => new Map(cursos.map((c) => [c.canvas_id, c.visible])));
   const ahora = new Date();
 
@@ -115,6 +134,8 @@ export function AjustesFormulario({
     }
     setToken("");
     setIcs("");
+    if (donde === "canvas") setEditandoCanvas(false);
+    else setEditandoHorario(false);
     setMensaje({ donde, ok: true, texto: "Guardado. Sincronizando…" });
     await sincronizar();
   }
@@ -154,6 +175,32 @@ export function AjustesFormulario({
     ) : null;
 
   const venceEn = config?.canvas_token_expira ? diasHasta(config.canvas_token_expira, ahora) : null;
+  const textoVence =
+    venceEn === null
+      ? "Sin fecha de vencimiento guardada."
+      : venceEn < 0
+        ? "El token guardado ya venció."
+        : venceEn === 0
+          ? "El token vence hoy."
+          : `El token vence en ${venceEn} ${venceEn === 1 ? "día" : "días"}.`;
+
+  function cancelarCanvas() {
+    setCanvasUrl(config?.canvas_url ?? "");
+    setToken("");
+    setVence(config?.canvas_token_expira ?? "");
+    setMensaje(null);
+    setEditandoCanvas(false);
+  }
+
+  function cancelarHorario() {
+    setIcs("");
+    setMarca(config?.horario_marca ?? "[Horario");
+    setMensaje(null);
+    setEditandoHorario(false);
+  }
+
+  const verResumenCanvas = Boolean(config?.canvas_configurado) && !editandoCanvas;
+  const verResumenHorario = Boolean(config?.calendario_configurado) && !editandoHorario;
 
   if (faltaMigracion) {
     return (
@@ -168,98 +215,143 @@ export function AjustesFormulario({
       <Grupo
         titulo="Canvas"
         nota={
-          nota("canvas") ?? (
+          nota("canvas") ??
+          (verResumenCanvas ? (
+            "Canvas ya está configurado. ¿Quieres cambiar el token o la dirección?"
+          ) : (
             <>
               En Canvas: Cuenta, Configuración, “Nuevo token de acceso”. Ponle fecha de vencimiento y pégalo aquí. El
               token queda guardado en el servidor y la app no puede volver a leerlo.
             </>
-          )
+          ))
         }
       >
-        <Campo etiqueta="Dirección">
-          <input
-            className={entrada}
-            type="url"
-            inputMode="url"
-            autoCapitalize="none"
-            autoCorrect="off"
-            placeholder="https://tu-u.instructure.com"
-            value={canvasUrl}
-            onChange={(e) => setCanvasUrl(e.target.value)}
-          />
-        </Campo>
-        <Campo etiqueta="Token">
-          <input
-            className={entrada}
-            type="password"
-            autoComplete="off"
-            placeholder={config?.canvas_configurado ? "Guardado (pega uno nuevo para cambiarlo)" : "Pega tu token"}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </Campo>
-        <Campo etiqueta="Vence el">
-          <input className={entrada} type="date" value={vence} onChange={(e) => setVence(e.target.value)} />
-        </Campo>
-        {config?.canvas_configurado && venceEn !== null ? (
-          <p className={`px-4 py-3 text-[14px] ${venceEn <= 7 ? "text-aviso" : "text-texto-2"}`}>
-            {venceEn < 0 ? "El token guardado ya venció." : `El token guardado vence en ${venceEn} ${venceEn === 1 ? "día" : "días"}.`}
-          </p>
-        ) : null}
-        <div className="p-3">
-          <BotonPrincipal
-            type="button"
-            ocupado={guardando === "canvas"}
-            disabled={!canvasUrl.trim() || (!config?.canvas_configurado && !token.trim())}
-            onClick={() => guardar("canvas")}
-          >
-            {guardando === "canvas" ? "Guardando…" : "Guardar Canvas"}
-          </BotonPrincipal>
-        </div>
+        {verResumenCanvas && config ? (
+          <>
+            <Resumen
+              titulo={anfitrion(config.canvas_url) || "Canvas"}
+              detalle={textoVence}
+              estado={estadoConexion("canvas", config, ahora)}
+            />
+            <FilaCambiar onClick={() => setEditandoCanvas(true)}>Cambiar token o dirección</FilaCambiar>
+          </>
+        ) : (
+          <>
+            <Campo etiqueta="Dirección">
+              <input
+                className={entrada}
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="https://tu-u.instructure.com"
+                value={canvasUrl}
+                onChange={(e) => setCanvasUrl(e.target.value)}
+              />
+            </Campo>
+            <Campo etiqueta="Token">
+              <input
+                className={entrada}
+                type="password"
+                autoComplete="off"
+                placeholder={config?.canvas_configurado ? "Guardado (pega uno nuevo para cambiarlo)" : "Pega tu token"}
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+              />
+            </Campo>
+            <Campo etiqueta="Vence el">
+              <input className={entrada} type="date" value={vence} onChange={(e) => setVence(e.target.value)} />
+            </Campo>
+            <div className="flex gap-2 p-3">
+              {config?.canvas_configurado ? (
+                <BotonSecundario type="button" disabled={guardando === "canvas"} onClick={cancelarCanvas}>
+                  Cancelar
+                </BotonSecundario>
+              ) : null}
+              <BotonPrincipal
+                type="button"
+                ocupado={guardando === "canvas"}
+                disabled={!canvasUrl.trim() || (!config?.canvas_configurado && !token.trim())}
+                onClick={() => guardar("canvas")}
+              >
+                {guardando === "canvas" ? "Guardando…" : "Guardar Canvas"}
+              </BotonPrincipal>
+            </div>
+          </>
+        )}
       </Grupo>
 
       <Grupo
         titulo="Horario"
         nota={
-          nota("horario") ?? (
+          nota("horario") ??
+          (verResumenHorario ? (
+            "Tu horario ya está configurado. ¿Quieres cambiar el calendario o la marca de clase?"
+          ) : (
             <>
               En Google Calendar desde el computador: Configuración, elige el calendario de tu horario, “Integrar el
-              calendario” y copia la “Dirección secreta en formato iCal”. Las clases son los eventos con “{marca}” en
-              la descripción; las pruebas y entregas se reconocen por su nombre.
+              calendario” y copia la “Dirección secreta en formato iCal”. Las clases son los eventos con “{marca}” en la
+              descripción; las pruebas y entregas se reconocen por su nombre.
             </>
-          )
+          ))
         }
       >
-        <Campo etiqueta="Dirección iCal">
-          <input
-            className={entrada}
-            type="password"
-            autoComplete="off"
-            placeholder={config?.calendario_configurado ? "Guardada (pega otra para cambiarla)" : "https://calendar.google.com/…/basic.ics"}
-            value={ics}
-            onChange={(e) => setIcs(e.target.value)}
-          />
-        </Campo>
-        <Campo etiqueta="Marca de clase">
-          <input className={entrada} value={marca} onChange={(e) => setMarca(e.target.value)} />
-        </Campo>
-        <div className="p-3">
-          <BotonPrincipal
-            type="button"
-            ocupado={guardando === "horario"}
-            disabled={!ics.trim() && marca.trim() === (config?.horario_marca ?? "[Horario")}
-            onClick={() => guardar("horario")}
-          >
-            {guardando === "horario" ? "Guardando…" : "Guardar horario"}
-          </BotonPrincipal>
-        </div>
+        {verResumenHorario && config ? (
+          <>
+            <Resumen
+              titulo="Google Calendar"
+              detalle={`Las clases son los eventos con “${config.horario_marca}” en la descripción.`}
+              estado={estadoConexion("calendario", config, ahora)}
+            />
+            <FilaCambiar onClick={() => setEditandoHorario(true)}>Cambiar calendario o marca</FilaCambiar>
+          </>
+        ) : (
+          <>
+            <Campo etiqueta="Dirección iCal">
+              <input
+                className={entrada}
+                type="password"
+                autoComplete="off"
+                placeholder={
+                  config?.calendario_configurado
+                    ? "Guardada (pega otra para cambiarla)"
+                    : "https://calendar.google.com/…/basic.ics"
+                }
+                value={ics}
+                onChange={(e) => setIcs(e.target.value)}
+              />
+            </Campo>
+            <Campo etiqueta="Marca de clase">
+              <input className={entrada} value={marca} onChange={(e) => setMarca(e.target.value)} />
+            </Campo>
+            <div className="flex gap-2 p-3">
+              {config?.calendario_configurado ? (
+                <BotonSecundario type="button" disabled={guardando === "horario"} onClick={cancelarHorario}>
+                  Cancelar
+                </BotonSecundario>
+              ) : null}
+              <BotonPrincipal
+                type="button"
+                ocupado={guardando === "horario"}
+                disabled={!ics.trim() && marca.trim() === (config?.horario_marca ?? "[Horario")}
+                onClick={() => guardar("horario")}
+              >
+                {guardando === "horario" ? "Guardando…" : "Guardar horario"}
+              </BotonPrincipal>
+            </div>
+          </>
+        )}
       </Grupo>
+
+      <AjustesAvisos preferencias={preferenciasAvisos} />
 
       <Grupo titulo="Sincronización" nota={nota("sync") ?? "Se actualiza sola cada hora, aunque el PC esté apagado."}>
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <span className="flex flex-col">
             <span className="text-[15px] text-texto">
-              {corrida?.finished_at ? `Última vez ${tiempoRelativo(corrida.finished_at, ahora)}` : "Todavía no sincroniza"}
+              {corrida?.finished_at
+                ? `Última vez ${tiempoRelativo(corrida.finished_at, ahora)}`
+                : "Todavía no sincroniza"}
             </span>
             {corrida && corrida.ok === false ? (
               <span className="text-[13px] text-aviso">{config?.ultimo_error ?? "Algún ramo no se pudo leer."}</span>
@@ -297,7 +389,11 @@ export function AjustesFormulario({
       ) : null}
 
       <Grupo titulo="Cuenta">
-        <button type="button" onClick={salir} className="presionable w-full px-4 py-3.5 text-left text-[16px] text-rojo">
+        <button
+          type="button"
+          onClick={salir}
+          className="presionable w-full px-4 py-3.5 text-left text-[16px] text-rojo"
+        >
           Cerrar sesión
         </button>
       </Grupo>
