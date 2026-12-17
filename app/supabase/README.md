@@ -20,14 +20,14 @@ navegador puede escribir (por `guardar_config_sync`) pero nunca leer.
 3. **Secretos de las edge functions** (Dashboard > Edge Functions > Secrets, o
    `supabase secrets set`):
    - `GEMINI_API_KEY`: clave de la API gratuita de Gemini (Google AI Studio > Get API key).
-   - `CRON_SECRET`: un texto largo al azar (por ejemplo `openssl rand -hex 32`).
    - Opcional `GEMINI_MODEL` (por defecto `gemini-2.5-flash`).
 4. **Secretos en Vault** para que el cron pueda llamar a las funciones (SQL Editor):
    ```sql
    select vault.create_secret('https://<ref>.supabase.co', 'project_url');
-   select vault.create_secret('<el mismo CRON_SECRET>', 'cron_secret');
+   select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'cron_secret');
    ```
-   y aplicar `0004_tareas_programadas.sql`.
+   y aplicar `0004_tareas_programadas.sql`. Las funciones comparan el header
+   del cron con ese secreto de Vault, asi que no hay que copiarlo a ningun lado.
 5. **Desplegar las funciones** desde `app/`:
    ```bash
    npx supabase functions deploy sincronizar transcribir --project-ref <ref>

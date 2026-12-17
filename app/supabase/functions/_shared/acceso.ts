@@ -1,5 +1,5 @@
 // Quien puede llamar a las edge functions: el cron de la base (con el
-// secreto compartido CRON_SECRET en el header x-cron-secret) o el usuario
+// secreto `cron_secret` de Vault en el header x-cron-secret) o el usuario
 // desde la app (con su sesion de Supabase, y entonces solo sobre sus datos).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
@@ -30,10 +30,15 @@ function igualesEnTiempoConstante(a: string, b: string): boolean {
 }
 
 export async function autorizar(req: Request, admin: SupabaseClient): Promise<Llamador | null> {
-  const secreto = Deno.env.get("CRON_SECRET");
   const delCron = req.headers.get("x-cron-secret");
-  if (secreto && delCron && igualesEnTiempoConstante(secreto, delCron)) {
-    return { tipo: "cron" };
+  if (delCron) {
+    // El secreto vive en Vault (lo usa pg_cron); como respaldo, el secreto
+    // CRON_SECRET de las funciones si alguien lo configuro.
+    const secreto = Deno.env.get("CRON_SECRET");
+    if (secreto && igualesEnTiempoConstante(secreto, delCron)) return { tipo: "cron" };
+    const { data } = await admin.rpc("es_secreto_cron", { p_secreto: delCron });
+    if (data === true) return { tipo: "cron" };
+    return null;
   }
   const auth = req.headers.get("authorization") ?? "";
   const jwt = auth.startsWith("Bearer ") ? auth.slice(7) : "";

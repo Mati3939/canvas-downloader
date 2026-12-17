@@ -3,8 +3,9 @@
 -- Antes de aplicar esta migracion hay que guardar dos secretos en Vault
 -- (SQL Editor del dashboard):
 --   select vault.create_secret('https://<ref>.supabase.co', 'project_url');
---   select vault.create_secret('<el mismo valor que CRON_SECRET>', 'cron_secret');
--- y el mismo CRON_SECRET como secreto de las edge functions.
+--   select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'cron_secret');
+-- Las edge functions comparan el header x-cron-secret con ese secreto
+-- usando `es_secreto_cron`, asi no hay que copiarlo a otro lado.
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
@@ -28,6 +29,24 @@ as $$
 $$;
 
 revoke all on function public.invocar_funcion(text) from public, anon, authenticated, service_role;
+
+/** true si `p_secreto` es el secreto del cron guardado en Vault. Solo para
+ * la service key de las edge functions. */
+create or replace function public.es_secreto_cron(p_secreto text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (select decrypted_secret = p_secreto from vault.decrypted_secrets where name = 'cron_secret' limit 1),
+    false
+  );
+$$;
+
+revoke all on function public.es_secreto_cron(text) from public, anon, authenticated;
+grant execute on function public.es_secreto_cron(text) to service_role;
 
 -- Canvas y calendario: cada hora, a los 5 minutos.
 select cron.schedule('sincronizar', '5 * * * *', $$ select public.invocar_funcion('sincronizar') $$);
