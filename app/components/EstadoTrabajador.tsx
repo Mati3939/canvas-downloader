@@ -4,8 +4,8 @@ import { fechaHoraSantiago, horasDesde, tiempoRelativo } from "@/lib/fechas";
 const LIMITE_HORAS_AVISO = 6;
 
 /**
- * Pie de la pagina de inicio: cuando se sincronizo por ultima vez el
- * trabajador del PC. Si pasaron mas de `LIMITE_HORAS_AVISO` horas desde la
+ * Pie de la pagina de inicio: cuando se sincronizo por ultima vez con
+ * Canvas (antes desde el PC, ahora desde la nube). Si pasaron mas de `LIMITE_HORAS_AVISO` horas desde la
  * ultima corrida terminada, muestra un aviso.
  */
 export function EstadoTrabajador({
@@ -35,7 +35,7 @@ export function EstadoTrabajador({
       ) : null}
       {horas > LIMITE_HORAS_AVISO ? (
         <p className="font-medium text-aviso">
-          El PC no ha sincronizado desde{" "}
+          No se ha sincronizado desde{" "}
           {fechaHoraSantiago(corrida.finished_at)}.
         </p>
       ) : null}

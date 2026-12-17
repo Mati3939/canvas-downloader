@@ -1,38 +1,45 @@
 @import "tailwindcss";
 
 :root {
-  --fondo: #f5f6f8;
+  /* Paleta inspirada en los colores de sistema de iOS. */
+  --fondo: #f2f2f7;
   --superficie: #ffffff;
-  --superficie-2: #f0f2f5;
-  --borde: #e2e5ea;
-  --borde-fuerte: #c9ced6;
-  --texto: #121826;
-  --texto-2: #566070;
-  --texto-3: #8a93a0;
-  --acento: #2f5bea;
-  --acento-suave: #e8eeff;
-  --aviso: #b45309;
-  --aviso-suave: #fef3e2;
-  --exito: #047857;
-  --exito-suave: #e3f6ee;
+  --superficie-2: #e9e9ee;
+  --borde: #e3e3e8;
+  --borde-fuerte: #c7c7cc;
+  --texto: #1c1c1e;
+  --texto-2: #6e6e73;
+  --texto-3: #aeaeb2;
+  --acento: #007aff;
+  --acento-suave: #e3efff;
+  --aviso: #c93400;
+  --aviso-suave: #fff0e0;
+  --exito: #248a3d;
+  --exito-suave: #e2f6e7;
+  --rojo: #ff3b30;
+  --rojo-suave: #ffe5e3;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fondo: #0b0f16;
-    --superficie: #141a23;
-    --superficie-2: #1b2230;
-    --borde: #252e3c;
-    --borde-fuerte: #364254;
-    --texto: #e7eaf0;
-    --texto-2: #a0a9b8;
-    --texto-3: #6c7686;
-    --acento: #82a6ff;
-    --acento-suave: #1c2742;
-    --aviso: #f5b454;
-    --aviso-suave: #3a2a12;
-    --exito: #4fd1a1;
-    --exito-suave: #11302a;
+    --fondo: #000000;
+    --superficie: #1c1c1e;
+    --superficie-2: #2c2c2e;
+    --borde: #2c2c2e;
+    --borde-fuerte: #48484a;
+    --texto: #f5f5f7;
+    --texto-2: #a1a1a6;
+    --texto-3: #636366;
+    --acento: #0a84ff;
+    --acento-suave: #0b2747;
+    --aviso: #ff9f0a;
+    --aviso-suave: #3a2709;
+    --exito: #30d158;
+    --exito-suave: #0e2e18;
+    --rojo: #ff453a;
+    --rojo-suave: #3b1412;
+    --sombra: 0 0 0 1px rgb(255 255 255 / 0.04);
   }
 }
 
@@ -51,8 +58,82 @@
   --color-aviso-suave: var(--aviso-suave);
   --color-exito: var(--exito);
   --color-exito-suave: var(--exito-suave);
-  --font-sans: var(--font-geist-sans);
+  --color-rojo: var(--rojo);
+  --color-rojo-suave: var(--rojo-suave);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
+  --shadow-tarjeta: var(--sombra);
+}
+
+/* Material translucido (barras, hojas y tarjetas flotantes), como los
+   "materials" de iOS: fondo semitransparente con desenfoque. */
+@utility material {
+  background-color: color-mix(in srgb, var(--superficie) 72%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@utility material-fondo {
+  background-color: color-mix(in srgb, var(--fondo) 78%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Respuesta al toque: se hunde un poco, como un boton de iOS. */
+@utility presionable {
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease,
+    background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.85;
+  }
+}
+
+/* Esqueleto de carga con un brillo que recorre el bloque. */
+@utility brillo {
+  background: linear-gradient(
+    100deg,
+    var(--superficie-2) 30%,
+    color-mix(in srgb, var(--superficie-2) 40%, var(--superficie)) 50%,
+    var(--superficie-2) 70%
+  );
+  background-size: 300% 100%;
+  animation: brillo 1.4s ease-in-out infinite;
+}
+
+@keyframes brillo {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+@utility latido {
+  animation: latido 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brillo,
+  .latido {
+    animation: none;
+  }
 }
 
 /* En pantallas grandes todo (medido en rem) crece un poco, para que el
@@ -74,7 +155,8 @@ html {
 body {
   background: var(--fondo);
   color: var(--texto);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 .contenido-canvas p,

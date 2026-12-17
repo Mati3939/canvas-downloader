@@ -113,7 +113,7 @@ export default async function PaginaTarea({
             )}
           </p>
         </header>
-        <article className="rounded-xl border border-borde bg-superficie p-4">
+        <article className="rounded-2xl bg-superficie p-4 shadow-tarjeta">
           <ContenidoCanvas html={contenido.html} />
         </article>
         <ListaAdjuntos archivos={contenido.adjuntos} />

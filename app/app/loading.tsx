@@ -1,5 +1,5 @@
 import { Esqueleto } from "@/components/Esqueleto";
 
 export default function Cargando() {
-  return <Esqueleto />;
+  return <Esqueleto conTarjetaGrande />;
 }

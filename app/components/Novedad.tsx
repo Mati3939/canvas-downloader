@@ -29,11 +29,11 @@ export function Novedad({
   const claseTitulo =
     "text-sm font-medium text-texto underline-offset-2 hover:underline";
   return (
-    <li className="flex flex-col gap-1.5 rounded-xl border border-borde bg-superficie p-4">
+    <li className="flex flex-col gap-1.5 rounded-2xl bg-superficie p-4 shadow-tarjeta">
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2 text-xs text-texto-2">
           <span
-            className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${tipo.clase}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tipo.clase}`}
           >
             {tipo.etiqueta}
           </span>

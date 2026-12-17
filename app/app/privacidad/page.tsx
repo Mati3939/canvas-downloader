@@ -29,6 +29,14 @@ export default function PrivacidadPage() {
             solo para enlazar cada archivo del curso con su copia en Drive. No
             se lee ni se modifica el contenido de tus archivos.
           </li>
+          <li>
+            Tu horario de Google Calendar (clases y evaluaciones), leido desde
+            la direccion secreta en formato iCal que tu mismo pegas en Ajustes.
+          </li>
+          <li>
+            Las grabaciones de audio de clases que tu decides grabar, y su
+            transcripcion.
+          </li>
         </ul>
       </section>
 
@@ -36,17 +44,21 @@ export default function PrivacidadPage() {
         <h2 className="font-semibold text-texto">Como se guardan</h2>
         <p>
           Los datos se guardan en una base de datos asociada a tu cuenta, y cada
-          usuario solo puede leer sus propias filas. Las credenciales (token de
-          Canvas y permisos de Google) se guardan cifradas o solo en el equipo
-          del usuario, nunca en el navegador.
+          usuario solo puede leer sus propias filas. El token de Canvas y la
+          direccion del calendario se guardan en el servidor y el navegador no
+          puede volver a leerlos. Los audios se guardan en un almacenamiento
+          privado al que solo tu cuenta tiene acceso.
         </p>
       </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold text-texto">Con quien se comparten</h2>
         <p>
-          Con nadie. Los datos no se venden, no se usan para publicidad y no se
-          comparten con terceros. El uso de datos recibidos de las APIs de
+          Los datos no se venden ni se usan para publicidad. La unica excepcion
+          son los audios de clases: para transcribirlos se envian a la API de
+          Gemini de Google, que en su plan gratuito puede usar lo que recibe
+          para mejorar sus productos. Pide permiso a tu profesor antes de
+          grabar una clase. El uso de datos recibidos de las APIs de
           Google cumple con la Google API Services User Data Policy, incluidos
           los requisitos de uso limitado.
         </p>

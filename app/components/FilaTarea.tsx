@@ -22,7 +22,7 @@ export function FilaTarea({
     <li>
       <Link
         href={`/tarea/${tarea.canvas_id}`}
-        className="flex items-center justify-between gap-3 rounded-xl border border-borde bg-superficie p-4 transition-colors hover:border-borde-fuerte hover:bg-superficie-2"
+        className="flex items-center justify-between gap-3 presionable rounded-2xl bg-superficie p-4 shadow-tarjeta hover:bg-superficie-2"
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           {nombreRamo ? (
@@ -42,7 +42,7 @@ export function FilaTarea({
                 className={
                   vencida
                     ? "text-xs text-texto-2"
-                    : "rounded-md bg-aviso-suave px-1.5 py-0.5 text-xs font-semibold text-aviso"
+                    : "rounded-full bg-aviso-suave px-2 py-0.5 text-xs font-semibold text-aviso"
                 }
               >
                 {fechaEntrega(tarea.canvas_due_at)}

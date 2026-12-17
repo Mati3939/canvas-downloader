@@ -37,11 +37,11 @@ export function FilaEvento({
           {horario}
         </span>
         {esEvaluacion ? (
-          <span className="shrink-0 rounded-md bg-aviso-suave px-1.5 py-0.5 text-[11px] font-semibold text-aviso">
+          <span className="shrink-0 rounded-full bg-aviso-suave px-2 py-0.5 text-[11px] font-semibold text-aviso">
             Evaluacion
           </span>
         ) : enCurso ? (
-          <span className="shrink-0 rounded-md bg-exito-suave px-1.5 py-0.5 text-[11px] font-semibold text-exito">
+          <span className="shrink-0 rounded-full bg-exito-suave px-2 py-0.5 text-[11px] font-semibold text-exito">
             Ahora
           </span>
         ) : null}
@@ -68,8 +68,8 @@ export function FilaEvento({
     </>
   );
 
-  const clase = `flex flex-col gap-1.5 rounded-xl border bg-superficie p-3 ${
-    esEvaluacion ? "border-aviso/40" : "border-borde"
+  const clase = `flex flex-col gap-1.5 rounded-2xl bg-superficie p-3.5 shadow-tarjeta ${
+    esEvaluacion ? "ring-1 ring-aviso/40" : ""
   }`;
   return (
     <li className="min-w-0">
@@ -78,7 +78,7 @@ export function FilaEvento({
           href={evento.html_link}
           target="_blank"
           rel="noopener noreferrer"
-          className={`${clase} transition-colors hover:bg-superficie-2`}
+          className={`${clase} presionable hover:bg-superficie-2`}
         >
           {contenido}
         </a>

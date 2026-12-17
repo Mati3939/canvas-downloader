@@ -1,7 +1,9 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, configDefaults } from "vitest/config";
 
 export default defineConfig({
   test: {
     environment: "node",
+    // Las pruebas de las edge functions corren con Deno (ver supabase/README.md).
+    exclude: [...configDefaults.exclude, "supabase/**"],
   },
 });
