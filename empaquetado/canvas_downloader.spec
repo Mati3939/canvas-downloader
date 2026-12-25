@@ -12,7 +12,7 @@ a = Analysis(
         (os.path.join(raiz, "gui.html"), "."),
         (os.path.join(raiz, "canvas.ico"), "."),
     ],
-    hiddenimports=["canvas_gui", "canvas_descargar"],
+    hiddenimports=["canvas_gui", "canvas_descargar", "tkinter", "tkinter.filedialog", "tkinter.messagebox"],
     excludes=["numpy", "pandas", "matplotlib", "PIL", "cv2"],
     noarchive=False,
 )

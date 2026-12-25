@@ -61,6 +61,7 @@ _dest_actual = ""              # se completa recién cuando arranca una descarga
 _cancelar = threading.Event()  # pedido de cancelar la descarga en curso
 _parcial = [0]                 # archivos nuevos del curso en curso (para el resumen si se cancela)
 _httpd = None                  # servidor, para poder apagarlo desde la página
+_selector_lock = threading.Lock()
 
 
 def _try_cargar_config():
@@ -135,8 +136,20 @@ def _obtener_modulos(cid):
         return _modulos_cache[cid]
 
 
-class Cancelado(BaseException):
-    pass
+Cancelado = cd.Cancelado
+_avance = {"curso": 0, "cursos": 0, "nombre": "", "nuevos": 0, "existian": 0}
+
+
+def _al_procesar(estado):
+    with _log_lock:
+        if estado == "nuevo":
+            _avance["nuevos"] += 1
+        elif estado == "existia":
+            _avance["existian"] += 1
+
+
+cd.debe_cancelar = lambda: _cancelar.is_set()
+cd.al_procesar = _al_procesar
 
 
 def _log(linea):
@@ -219,7 +232,9 @@ def _ejecutar_descarga(cursos_sel, fuentes, dest, por_termino=False):
         with _state_lock:
             cache_ids = dict(_cursos_by_id)
 
-        for sel in cursos_sel:
+        with _log_lock:
+            _avance.update(curso=0, cursos=len(cursos_sel), nombre="", nuevos=0, existian=0)
+        for i, sel in enumerate(cursos_sel, 1):
             try:
                 cid = int(sel.get("id"))
             except (TypeError, ValueError):
@@ -232,6 +247,8 @@ def _ejecutar_descarga(cursos_sel, fuentes, dest, por_termino=False):
             modulos_ids = sel.get("modulos")
             modulos_ids_set = None if modulos_ids is None else set(modulos_ids)
             curso = cache_ids.get(cid) or cd._resolver_curso(api, cid)
+            with _log_lock:
+                _avance.update(curso=i, nombre=curso.get("name", ""))
             if _cancelar.is_set():
                 break
             _parcial[0] = 0
@@ -245,6 +262,7 @@ def _ejecutar_descarga(cursos_sel, fuentes, dest, por_termino=False):
                 total_s += s
             except Cancelado:
                 total_n += _parcial[0]
+                _log("  (cancelado)")
                 break
             except Exception as e:
                 errores += 1
@@ -358,6 +376,8 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True})
             elif ruta == "/api/abrir-carpeta":
                 self._post_abrir_carpeta()
+            elif ruta == "/api/elegir-carpeta":
+                self._post_elegir_carpeta()
             elif ruta == "/api/apagar":
                 self._send_json({"ok": True})
                 threading.Thread(target=_httpd.shutdown, daemon=True).start()
@@ -422,6 +442,30 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
         cd.borrar_config_usuario()
         _reiniciar_sesion()
         self._send_json({"ok": True})
+
+    def _post_elegir_carpeta(self):
+        """Abre el selector de carpetas de Windows (tkinter) y devuelve la ruta."""
+        data = self._body_json()
+        inicial = (data.get("actual") or "").strip() or str(DEFAULT_DEST)
+        if not _selector_lock.acquire(blocking=False):
+            self._send_json({"error": "Ya hay un selector de carpetas abierto."}, 409)
+            return
+        try:
+            import tkinter
+            from tkinter import filedialog
+            raiz = tkinter.Tk()
+            raiz.withdraw()
+            raiz.attributes("-topmost", True)
+            inicio = inicial if Path(inicial).is_dir() else str(Path.home())
+            elegida = filedialog.askdirectory(parent=raiz, initialdir=inicio,
+                                              title="Elegí dónde guardar lo que bajes de Canvas")
+            raiz.destroy()
+        except Exception:
+            self._send_json({"error": "No se pudo abrir el selector. Escribí la ruta a mano."}, 500)
+            return
+        finally:
+            _selector_lock.release()
+        self._send_json({"ok": True, "carpeta": str(Path(elegida)) if elegida else ""})
 
     def _post_abrir_carpeta(self):
         # Solo abre la carpeta de la última descarga o la de por defecto, nunca
@@ -542,8 +586,11 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
             lineas = _log_lineas[desde:] if 0 <= desde < total else []
         with _descarga_lock:
             activo = _descarga_activa
+        with _log_lock:
+            avance = dict(_avance)
         self._send_json({
             "activo": activo,
+            "avance": avance,
             "lineas": lineas,
             "total": total,
             "resumen": _resumen,

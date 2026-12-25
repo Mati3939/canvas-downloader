@@ -37,7 +37,8 @@ USO:
 Por defecto descarga de AMBAS fuentes (archivos + módulos) sin duplicar.
 Salida por defecto: Descargas/Canvas/<Curso>/<carpetas>/... (o CANVAS_DEST).
 """
-import os, sys, json, time, argparse, re
+import os, sys, json, time, argparse, re, base64, html as _html
+from datetime import datetime
 from pathlib import Path
 
 try:
@@ -124,12 +125,50 @@ def normalizar_url(url):
     return m.group(1).lower() if m else url.rstrip("/")
 
 
+def _dpapi(datos, cifrar):
+    """Cifra o descifra con DPAPI de Windows: solo el mismo usuario de Windows,
+    en el mismo PC, puede descifrar. Sin dependencias (ctypes)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    buf = ctypes.create_string_buffer(datos, len(datos))
+    entrada = BLOB(len(datos), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    salida = BLOB()
+    crypt32 = ctypes.windll.crypt32
+    funcion = crypt32.CryptProtectData if cifrar else crypt32.CryptUnprotectData
+    CRYPTPROTECT_UI_FORBIDDEN = 0x01
+    if not funcion(ctypes.byref(entrada), None, None, None, None,
+                   CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(salida)):
+        raise OSError("DPAPI no pudo procesar el token")
+    try:
+        return ctypes.string_at(salida.pbData, salida.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.cast(salida.pbData, ctypes.c_void_p))
+
+
+def cifrar_token(token):
+    return base64.b64encode(_dpapi(token.encode("utf-8"), True)).decode("ascii")
+
+
+def descifrar_token(cifrado):
+    return _dpapi(base64.b64decode(cifrado), False).decode("utf-8")
+
+
 def _leer_config_usuario():
     try:
         cfg = json.loads(USER_CONFIG_FILE.read_text(encoding="utf-8"))
-        return cfg.get("base_url"), cfg.get("token")
     except Exception:
         return None, None
+    token = cfg.get("token")
+    if not token and cfg.get("token_dpapi") and os.name == "nt":
+        try:
+            token = descifrar_token(cfg["token_dpapi"])
+        except Exception:
+            token = None   # otro usuario u otro PC: hay que conectar de nuevo
+    return cfg.get("base_url"), token
 
 
 def _leer_config_usuario_norm():
@@ -140,9 +179,16 @@ def _leer_config_usuario_norm():
 def guardar_config_usuario(base, token):
     """Guarda la conexión elegida en la interfaz, solo para este usuario del PC."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    USER_CONFIG_FILE.write_text(
-        json.dumps({"base_url": normalizar_url(base), "token": token.strip()}, indent=2),
-        encoding="utf-8")
+    datos = {"base_url": normalizar_url(base)}
+    token = token.strip()
+    if os.name == "nt":
+        try:
+            datos["token_dpapi"] = cifrar_token(token)
+        except Exception:
+            datos["token"] = token
+    else:
+        datos["token"] = token
+    USER_CONFIG_FILE.write_text(json.dumps(datos, indent=2), encoding="utf-8")
     if os.name != "nt":
         try:
             USER_CONFIG_FILE.chmod(0o600)
@@ -207,8 +253,71 @@ def verificar_conexion(base, token):
     return datos.get("short_name") or datos.get("name") or "tu cuenta"
 
 
+LARGO_MAX_NOMBRE = 120   # por carpeta o archivo: rutas cortas en Windows
+
+
 def limpiar(nombre):
-    return re.sub(r'[<>:"/\\|?*]', "_", str(nombre)).strip() or "sin_nombre"
+    """Nombre válido en Windows: sin caracteres prohibidos ni de control, sin
+    punto o espacio al final y de largo acotado (conservando la extensión)."""
+    limpio = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(nombre)).strip().rstrip(". ")
+    if len(limpio) > LARGO_MAX_NOMBRE:
+        base, punto, ext = limpio.rpartition(".")
+        if punto and 0 < len(ext) <= 8 and base:
+            limpio = base[:LARGO_MAX_NOMBRE - len(ext) - 2].rstrip(". ") + "~." + ext
+        else:
+            limpio = limpio[:LARGO_MAX_NOMBRE - 1].rstrip(". ") + "~"
+    return limpio or "sin_nombre"
+
+
+def _ruta_os(p):
+    """En Windows, una ruta de 240+ caracteres se pasa con el prefijo \\\\?\\
+    para saltarse el límite de 260 (MAX_PATH)."""
+    p = Path(p)
+    if os.name != "nt":
+        return p
+    texto = str(p.absolute())
+    if len(texto) < 240 or texto.startswith("\\\\?\\"):
+        return p
+    if texto.startswith("\\\\"):   # ruta de red \\servidor\carpeta
+        return Path("\\\\?\\UNC\\" + texto[2:])
+    return Path("\\\\?\\" + texto)
+
+
+def _fecha(d):
+    """Fecha de modificación de un archivo de Canvas (str ISO) o None."""
+    return (d or {}).get("modified_at") or (d or {}).get("updated_at")
+
+
+def _a_timestamp(iso):
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+class Cancelado(BaseException):
+    """Se levanta cuando la interfaz pide cancelar. BaseException para que los
+    'except Exception' de cada archivo no la traguen."""
+
+
+# Ganchos opcionales para la interfaz (la línea de comandos no los usa):
+debe_cancelar = None   # callable() -> bool
+al_procesar = None     # callable(estado) con estado "nuevo" o "existia"
+
+
+def _revisar_cancelar():
+    if debe_cancelar and debe_cancelar():
+        raise Cancelado()
+
+
+def _avisar(estado):
+    if al_procesar:
+        try:
+            al_procesar(estado)
+        except Exception:
+            pass
 
 
 class Canvas:
@@ -328,24 +437,42 @@ class Canvas:
         return self._paginar(f"{self.base}/api/v1/courses/{cid}/discussion_topics", params)
 
 
-def bajar(api, url, destino, size=-1):
-    """Descarga una URL a destino. Devuelve True si bajó, False si ya existía."""
+def bajar(api, url, destino, size=-1, modificado=None):
+    """Descarga una URL a destino. Devuelve True si bajó, False si ya existía.
+
+    Se considera que ya existe si tiene el mismo tamaño y no es más viejo que la
+    fecha de modificación de Canvas: así un archivo reemplazado en Canvas por
+    otro del mismo peso se vuelve a bajar."""
+    _revisar_cancelar()
     if not url:
         # Canvas devuelve url vacía cuando el archivo está bloqueado/restringido
         raise ValueError("archivo bloqueado o restringido (Canvas no da URL de descarga)")
-    if destino.exists() and size >= 0 and destino.stat().st_size == size:
-        return False
-    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino_os = _ruta_os(destino)
+    remoto = _a_timestamp(modificado)
+    if destino_os.exists() and size >= 0:
+        st = destino_os.stat()
+        if st.st_size == size and (remoto is None or st.st_mtime >= remoto - 2):
+            _avisar("existia")
+            return False
+    destino_os.parent.mkdir(parents=True, exist_ok=True)
     # Se baja a un .part y se renombra al final: si se corta la red o se cierra
     # el programa, no queda un archivo a medias con el nombre bueno.
-    parcial = destino.with_name(destino.name + ".part")
+    parcial = destino_os.with_name(destino_os.name + ".part")
     try:
         with api.s.get(url, stream=True, timeout=TIMEOUT) as r:
             r.raise_for_status()
             with open(parcial, "wb") as fh:
                 for chunk in r.iter_content(65536):
                     fh.write(chunk)
-        os.replace(parcial, destino)
+                    _revisar_cancelar()
+        os.replace(parcial, destino_os)
+        if remoto:
+            # La fecha local queda igual a la de Canvas, para comparar la próxima vez.
+            try:
+                os.utime(destino_os, (time.time(), remoto))
+            except OSError:
+                pass
+        _avisar("nuevo")
     finally:
         if parcial.exists():
             try:
@@ -361,17 +488,19 @@ def guardar_html(destino, titulo, body_html, log=print):
     mismo contenido. Los snapshots NO suman a los contadores bajados/saltados."""
     if not body_html:
         return
+    t = _html.escape(str(titulo))
     html = ('<!doctype html><html><head><meta charset="utf-8">'
-            f"<title>{titulo}</title></head><body><h1>{titulo}</h1>"
+            f"<title>{t}</title></head><body><h1>{t}</h1>"
             f"{body_html}</body></html>")
-    if destino.exists():
+    destino_os = _ruta_os(destino)
+    if destino_os.exists():
         try:
-            if destino.read_text(encoding="utf-8") == html:
+            if destino_os.read_text(encoding="utf-8") == html:
                 return
         except Exception:
             pass  # si no se puede leer/comparar, lo reescribimos
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text(html, encoding="utf-8")
+    destino_os.parent.mkdir(parents=True, exist_ok=True)
+    destino_os.write_text(html, encoding="utf-8")
     log(f"  ↓ [html] {destino.name}")
 
 
@@ -390,7 +519,7 @@ def descargar_por_archivos(api, cid, cname, dest_root, vistos, carpetas_ids=None
         subdir = dest_root / cname / Path(*[limpiar(p) for p in carpeta.split("/") if p])
         destino = subdir / limpiar(a.get("display_name", a["filename"]))
         try:
-            if bajar(api, a["url"], destino, a.get("size", -1)):
+            if bajar(api, a["url"], destino, a.get("size", -1), _fecha(a)):
                 bajados += 1; log(f"  ↓ [archivos] {destino.relative_to(dest_root)}")
             else:
                 saltados += 1
@@ -430,7 +559,7 @@ def descargar_por_modulos(api, cid, cname, dest_root, vistos, modulos_ids=None, 
                     if not url:  # fallback: pedir metadata del archivo
                         meta = api.archivo(cid, fid); url = meta["url"]; cd = meta
                     name = limpiar(cd.get("display_name") or it.get("title"))
-                    if bajar(api, url, base_dir / name, cd.get("size", -1)):
+                    if bajar(api, url, base_dir / name, cd.get("size", -1), _fecha(cd)):
                         bajados += 1; log(f"  ↓ [módulo:{mname}] {name}")
                     else:
                         saltados += 1
@@ -453,7 +582,7 @@ def descargar_por_modulos(api, cid, cname, dest_root, vistos, modulos_ids=None, 
                         except requests.HTTPError:
                             continue
                         name = limpiar(meta.get("display_name", meta.get("filename")))
-                        if bajar(api, meta["url"], base_dir / name, meta.get("size", -1)):
+                        if bajar(api, meta["url"], base_dir / name, meta.get("size", -1), _fecha(meta)):
                             bajados += 1; log(f"  ↓ [página:{mname}] {name}")
                         else:
                             saltados += 1
@@ -491,7 +620,7 @@ def descargar_por_tareas(api, cid, cname, dest_root, vistos, incluir_entregas=Fa
                 except requests.HTTPError:
                     continue
                 name = limpiar(meta.get("display_name", meta.get("filename")))
-                if bajar(api, meta["url"], base_dir / name, meta.get("size", -1)):
+                if bajar(api, meta["url"], base_dir / name, meta.get("size", -1), _fecha(meta)):
                     bajados += 1; log(f"  ↓ [tarea:{tname}] {name}")
                 else:
                     saltados += 1
@@ -523,7 +652,7 @@ def descargar_por_tareas(api, cid, cname, dest_root, vistos, incluir_entregas=Fa
                 for att in adjuntos.values():
                     name = limpiar(att.get("display_name") or att.get("filename")
                                    or f"archivo_{att['id']}")
-                    if bajar(api, att["url"], carpeta_entrega / name, att.get("size", -1)):
+                    if bajar(api, att["url"], carpeta_entrega / name, att.get("size", -1), _fecha(att)):
                         bajados += 1; log(f"  ↓ [entrega:{tname}] {name}")
                     else:
                         saltados += 1
@@ -546,7 +675,7 @@ def _descargar_topics(api, cid, cname, dest_root, vistos, topics, subcarpeta, et
             for att in (topic.get("attachments") or []):
                 name = limpiar(att.get("display_name") or att.get("filename")
                                or f"archivo_{att.get('id')}")
-                if bajar(api, att["url"], base_dir / name, att.get("size", -1)):
+                if bajar(api, att["url"], base_dir / name, att.get("size", -1), _fecha(att)):
                     bajados += 1; log(f"  ↓ [{etiqueta}:{tname}] {name}")
                 else:
                     saltados += 1
@@ -560,7 +689,7 @@ def _descargar_topics(api, cid, cname, dest_root, vistos, topics, subcarpeta, et
                 except requests.HTTPError:
                     continue
                 name = limpiar(meta.get("display_name", meta.get("filename")))
-                if bajar(api, meta["url"], base_dir / name, meta.get("size", -1)):
+                if bajar(api, meta["url"], base_dir / name, meta.get("size", -1), _fecha(meta)):
                     bajados += 1; log(f"  ↓ [{etiqueta}:{tname}] {name}")
                 else:
                     saltados += 1
@@ -743,7 +872,7 @@ def descargar_archivos_sueltos(api, curso, dest_root, file_ids, log=print, por_t
         subdir = raiz / cname / Path(*[limpiar(p) for p in carpeta.split("/") if p])
         destino = subdir / limpiar(a.get("display_name") or a.get("filename") or fid)
         try:
-            if bajar(api, a.get("url"), destino, a.get("size", -1)):
+            if bajar(api, a.get("url"), destino, a.get("size", -1), _fecha(a)):
                 bajados += 1; log(f"  ↓ {destino.relative_to(raiz)}")
             else:
                 saltados += 1; log(f"  = {destino.name} (ya estaba)")

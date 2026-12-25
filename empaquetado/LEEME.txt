@@ -22,15 +22,17 @@ USARLO
 ------
 - Marca los ramos que quieres (o abre "Contenido" para elegir carpetas o
   modulos puntuales), elige que bajar y aprieta "Descargar seleccion".
-- Por defecto se guarda en tu carpeta Descargas\Canvas. Puedes poner otra.
-- Si lo vuelves a correr, solo baja lo nuevo.
+- Por defecto se guarda en tu carpeta Descargas\Canvas. Con el boton
+  "Elegir..." puedes escoger otra.
+- Si lo vuelves a correr, solo baja lo nuevo y lo que cambio en Canvas.
 - Para cerrarlo, usa el boton "Cerrar programa" de la pagina. Si solo cierras
   la pestana, sigue abierto en segundo plano y la proxima vez se reabre al tiro.
 
 TU TOKEN
 --------
 - El token da acceso a tu cuenta de Canvas. No se lo pases a nadie.
-- Queda guardado solo en tu computador, en %APPDATA%\Canvas Downloader.
+- Queda guardado cifrado y solo en tu computador, en
+  %APPDATA%\Canvas Downloader.
   Para borrarlo, usa "Cambiar cuenta" en la pagina o borra esa carpeta.
 - Si quieres anularlo para siempre, borralo en Canvas, en la misma pagina
   donde lo creaste.

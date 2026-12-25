@@ -160,6 +160,11 @@
   .acciones-fin { display: none; gap: 0.45rem; margin-top: 0.6rem; }
   .acciones-fin .btn-sec { flex: 1; }
   #btn-cancelar { display: none; width: 100%; margin-top: 0.5rem; }
+  .fila-dest { display: flex; gap: 0.4rem; }
+  .fila-dest #dest { flex: 1; }
+  #avance { display: none; margin: 0 0 0.6rem; font-size: 0.8rem; color: var(--muted); }
+  #avance .barra { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; margin-bottom: 0.35rem; }
+  #avance .barra i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
 
   /* ---- Layout principal ---- */
   .layout { display: grid; grid-template-columns: minmax(0, 8fr) minmax(310px, 4fr); gap: 1.3rem; align-items: start; }
@@ -479,7 +484,10 @@
 
       <div class="campo">
         <p class="rotulo">Carpeta destino</p>
-        <input type="text" id="dest" placeholder="(carpeta por defecto)">
+        <div class="fila-dest">
+          <input type="text" id="dest" placeholder="(carpeta por defecto)">
+          <button class="btn-sec" id="btn-elegir" type="button" title="Elegir la carpeta con el explorador">Elegir…</button>
+        </div>
       </div>
 
       <div class="campo">
@@ -495,6 +503,7 @@
         <p class="rotulo">Progreso</p>
         <span class="pill" id="estado-pill">Inactivo</span>
       </div>
+      <div id="avance"><div class="barra"><i id="avance-barra"></i></div><span id="avance-texto"></span></div>
       <pre id="log"></pre>
       <div id="resumen" class="resumen">
         <div class="stat st-nuevos"><b id="r-nuevos">0</b><span>nuevos</span></div>
@@ -697,6 +706,27 @@
     $("btn-cancelar").textContent = "Cancelando…";
     await postJSON("/api/cancelar");
   });
+
+  $("btn-elegir").addEventListener("click", async function () {
+    var btn = $("btn-elegir");
+    btn.disabled = true;
+    try {
+      var r = await postJSON("/api/elegir-carpeta", { actual: $("dest").value });
+      if (r.ok && r.data && r.data.carpeta) $("dest").value = r.data.carpeta;
+      else if (!r.ok) mostrarError((r.data && r.data.error) || "No se pudo abrir el selector.");
+    } finally { btn.disabled = false; }
+  });
+
+  function mostrarAvance(a, activo) {
+    var el = $("avance");
+    if (!a || !a.cursos) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    var hechos = activo ? Math.max(a.curso - 1, 0) + 0.5 : a.cursos;
+    $("avance-barra").style.width = Math.min(100, Math.round(100 * hechos / a.cursos)) + "%";
+    var txt = (activo ? "Curso " + a.curso + " de " + a.cursos + (a.nombre ? " · " + a.nombre : "") + " · " : "") +
+      a.nuevos + (a.nuevos === 1 ? " archivo nuevo" : " archivos nuevos") + " · " + a.existian + " ya estaban";
+    $("avance-texto").textContent = txt;
+  }
 
   $("btn-abrir").addEventListener("click", async function () {
     var r = await postJSON("/api/abrir-carpeta");
@@ -1334,6 +1364,7 @@
         logEl.scrollTop = logEl.scrollHeight;
       }
       pollDesde = data.total;
+      mostrarAvance(data.avance, data.activo);
       if (!data.activo) {
         clearInterval(pollTimer);
         pollTimer = null;

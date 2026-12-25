@@ -24,6 +24,7 @@ Funciona también con **cursos pasados/concluidos** (inscripciones anteriores), 
 Cómo se construye:
 
 - **GitHub Actions**: cada push a la rama `portable` corre `.github/workflows/construir-exe.yml` en Windows y deja el artefacto `Canvas-Downloader-Windows` (un zip con el exe y `LEEME.txt`) en la pestaña *Actions*, dentro de la corrida, en *Artifacts*.
+- **Release**: al subir un tag `v*` (por ejemplo `v1.0.0`), el mismo workflow publica un release con `Canvas-Downloader-Windows.zip`.
 - **En tu PC**: `empaquetado\construir_exe.bat` (necesita Python). Deja el exe en `dist\`.
 
 `empaquetado/LEEME.txt` son las instrucciones cortas para quien recibe el exe.
@@ -119,6 +120,6 @@ Canvas (descarga)/
 
 ## Notas
 
-- Lo ya descargado se salta (comparando tamaño), así que se puede re-ejecutar para sincronizar.
+- Lo ya descargado se salta (mismo tamaño y no más viejo que en Canvas), así que se puede re-ejecutar para sincronizar; si un archivo se reemplaza en Canvas, se vuelve a bajar.
 - Algunos archivos de cursos concluidos aparecen como `✗ archivo bloqueado o restringido`: Canvas ya no entrega URL de descarga para ellos; no es un error del script.
 - El token da acceso a tu cuenta: no lo compartas ni lo subas al repo (el `.gitignore` ya excluye `.env` y `canvas_config.json`).
