@@ -1,0 +1,36 @@
+﻿CANVAS DOWNLOADER
+=================
+
+Baja a tu computador el material de tus ramos en Canvas (archivos, modulos,
+tareas, anuncios y foros), con las mismas carpetas que en Canvas.
+Funciona en Windows 10 y 11. No hay que instalar nada.
+
+PRIMERA VEZ
+-----------
+1. Abre "Canvas Downloader.exe" con doble clic.
+   Si Windows muestra "Windows protegio su PC", aprieta "Mas informacion" y
+   luego "Ejecutar de todas formas". Sale porque el programa no esta firmado,
+   no porque tenga algo malo.
+2. Se abre una pagina en tu navegador. Pon la direccion de tu Canvas
+   (la misma que ves cuando entras, por ejemplo tu-universidad.instructure.com)
+   y tu token.
+3. Para sacar el token: en Canvas entra a Cuenta > Configuracion >
+   "Tokens de acceso aprobados" > "+ Nuevo token de acceso". Copialo y pegalo.
+   Canvas lo muestra una sola vez.
+
+USARLO
+------
+- Marca los ramos que quieres (o abre "Contenido" para elegir carpetas o
+  modulos puntuales), elige que bajar y aprieta "Descargar seleccion".
+- Por defecto se guarda en tu carpeta Descargas\Canvas. Puedes poner otra.
+- Si lo vuelves a correr, solo baja lo nuevo.
+- Para cerrarlo, usa el boton "Cerrar programa" de la pagina. Si solo cierras
+  la pestana, sigue abierto en segundo plano y la proxima vez se reabre al tiro.
+
+TU TOKEN
+--------
+- El token da acceso a tu cuenta de Canvas. No se lo pases a nadie.
+- Queda guardado solo en tu computador, en %APPDATA%\Canvas Downloader.
+  Para borrarlo, usa "Cambiar cuenta" en la pagina o borra esa carpeta.
+- Si quieres anularlo para siempre, borralo en Canvas, en la misma pagina
+  donde lo creaste.

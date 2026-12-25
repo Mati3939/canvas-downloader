@@ -13,8 +13,9 @@ en Módulos).
 USO:
   1. Generá un token en Canvas:
        Cuenta -> Configuración -> Tokens de acceso aprobados -> "+ Nuevo token de acceso"
-  2. Configurá la conexión, con cualquiera de estas opciones (prioridad: variables de
-     entorno > canvas_config.json > archivo .env en esta carpeta):
+  2. Configurá la conexión desde la interfaz (python canvas_gui.py), o con cualquiera
+     de estas opciones (prioridad: variables de entorno > canvas_config.json >
+     archivo .env en esta carpeta > config guardada desde la interfaz):
        CANVAS_BASE_URL = https://TU-INSTITUCION.instructure.com   (sin / final)
        CANVAS_TOKEN    = tu_token
   3. Listar cursos:              python canvas_descargar.py --listar
@@ -34,7 +35,7 @@ USO:
   4. Interfaz gráfica:           python canvas_gui.py   (abre una interfaz web)
 
 Por defecto descarga de AMBAS fuentes (archivos + módulos) sin duplicar.
-Salida: ../Archivos oficiales/Canvas (descarga)/<Curso>/<carpetas>/...
+Salida por defecto: Descargas/Canvas/<Curso>/<carpetas>/... (o CANVAS_DEST).
 """
 import os, sys, json, time, argparse, re
 from pathlib import Path
@@ -52,10 +53,43 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
+# Empaquetado con PyInstaller (versión portable .exe), los archivos de datos
+# viven en una carpeta temporal que se borra al cerrar: la configuración y las
+# preferencias van entonces a la carpeta del usuario (DATA_DIR).
+CONGELADO = getattr(sys, "frozen", False)
 HERE = Path(__file__).resolve().parent
+RECURSOS = Path(getattr(sys, "_MEIPASS", HERE))   # gui.html y el ícono
 CONFIG_FILE = HERE / "canvas_config.json"
 DOTENV_FILE = HERE / ".env"
-DEFAULT_DEST = HERE.parent / "Archivos oficiales" / "Canvas (descarga)"
+TIMEOUT = (15, 120)   # (conexión, lectura) en segundos: sin esto una red caída cuelga todo
+
+
+def _carpeta_datos():
+    """Carpeta por usuario para la config guardada desde la interfaz."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        return base / "Canvas Downloader"
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "canvas-downloader"
+
+
+DATA_DIR = _carpeta_datos()
+USER_CONFIG_FILE = DATA_DIR / "config.json"
+
+
+def _destino_por_defecto():
+    """CANVAS_DEST si está definida; si no, la biblioteca de siempre cuando existe
+    (uso desde el repo) y, para todos los demás, Descargas/Canvas."""
+    if os.environ.get("CANVAS_DEST"):
+        return Path(os.environ["CANVAS_DEST"])
+    historico = HERE.parent / "Archivos oficiales"
+    if not CONGELADO and historico.is_dir():
+        return historico / "Canvas (descarga)"
+    descargas = Path.home() / "Downloads"
+    return (descargas if descargas.is_dir() else Path.home()) / "Canvas"
+
+
+DEFAULT_DEST = _destino_por_defecto()
 
 
 def _leer_dotenv(path):
@@ -79,29 +113,98 @@ def _leer_dotenv(path):
     return valores
 
 
+def normalizar_url(url):
+    """Acepta lo que la gente pega: 'udd.instructure.com', 'https://x/courses/1'..."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if not re.match(r"^https?://", url, re.I):
+        url = "https://" + url
+    m = re.match(r"^(https?://[^/\s?#]+)", url, re.I)
+    return m.group(1).lower() if m else url.rstrip("/")
+
+
+def _leer_config_usuario():
+    try:
+        cfg = json.loads(USER_CONFIG_FILE.read_text(encoding="utf-8"))
+        return cfg.get("base_url"), cfg.get("token")
+    except Exception:
+        return None, None
+
+
+def _leer_config_usuario_norm():
+    b, t = _leer_config_usuario()
+    return (normalizar_url(b), t.strip()) if b and t else None
+
+
+def guardar_config_usuario(base, token):
+    """Guarda la conexión elegida en la interfaz, solo para este usuario del PC."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    USER_CONFIG_FILE.write_text(
+        json.dumps({"base_url": normalizar_url(base), "token": token.strip()}, indent=2),
+        encoding="utf-8")
+    if os.name != "nt":
+        try:
+            USER_CONFIG_FILE.chmod(0o600)
+        except OSError:
+            pass
+
+
+def borrar_config_usuario():
+    try:
+        USER_CONFIG_FILE.unlink()
+    except FileNotFoundError:
+        pass
+
+
 def cargar_config():
-    # Prioridad: variables de entorno > canvas_config.json > .env
-    # CANVAS_URL se acepta como alias de CANVAS_BASE_URL.
+    # Prioridad: variables de entorno > canvas_config.json > .env > config guardada
+    # desde la interfaz (carpeta del usuario). CANVAS_URL es alias de CANVAS_BASE_URL.
     base = os.environ.get("CANVAS_BASE_URL") or os.environ.get("CANVAS_URL")
     token = os.environ.get("CANVAS_TOKEN")
-    if CONFIG_FILE.exists():
-        cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        base = base or cfg.get("base_url")
-        token = token or cfg.get("token")
+    if not CONGELADO:
+        if CONFIG_FILE.exists():
+            cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            base = base or cfg.get("base_url")
+            token = token or cfg.get("token")
+        if not base or not token:
+            dotenv = _leer_dotenv(DOTENV_FILE)
+            base = base or dotenv.get("CANVAS_BASE_URL") or dotenv.get("CANVAS_URL")
+            token = token or dotenv.get("CANVAS_TOKEN")
     if not base or not token:
-        dotenv = _leer_dotenv(DOTENV_FILE)
-        base = base or dotenv.get("CANVAS_BASE_URL") or dotenv.get("CANVAS_URL")
-        token = token or dotenv.get("CANVAS_TOKEN")
+        b, t = _leer_config_usuario()
+        base, token = base or b, token or t
     if not base or not token:
         sys.exit(
-            "Falta configuración. Definí CANVAS_BASE_URL y CANVAS_TOKEN como variables\n"
-            f"de entorno, o creá {CONFIG_FILE} con:\n"
-            '  {"base_url": "https://tu-institucion.instructure.com", "token": "xxxx"}\n'
+            "Falta configuración. Abrí la interfaz (python canvas_gui.py) y conectá tu\n"
+            "cuenta, o definí CANVAS_BASE_URL y CANVAS_TOKEN como variables de entorno,\n"
             f"o creá {DOTENV_FILE} con:\n"
             "  CANVAS_BASE_URL=https://tu-institucion.instructure.com\n"
             "  CANVAS_TOKEN=xxxx"
         )
-    return base.rstrip("/"), token
+    return normalizar_url(base), token.strip()
+
+
+def verificar_conexion(base, token):
+    """Prueba la URL y el token contra Canvas. Devuelve el nombre del usuario o
+    levanta ValueError con un motivo entendible."""
+    base = normalizar_url(base)
+    if not base:
+        raise ValueError("Falta la dirección de Canvas.")
+    if not token or not token.strip():
+        raise ValueError("Falta el token.")
+    try:
+        r = requests.get(f"{base}/api/v1/users/self",
+                         headers={"Authorization": f"Bearer {token.strip()}"}, timeout=TIMEOUT)
+    except requests.RequestException:
+        raise ValueError(f"No pude conectarme a {base}. Revisá la dirección y tu internet.")
+    if r.status_code == 401:
+        raise ValueError("Canvas rechazó el token. Revisá que esté bien copiado y que no haya vencido.")
+    if r.status_code == 404 or "json" not in r.headers.get("Content-Type", ""):
+        raise ValueError(f"{base} no parece ser un Canvas. Usá la dirección con la que entrás a Canvas.")
+    r.raise_for_status()
+    datos = r.json()
+    return datos.get("short_name") or datos.get("name") or "tu cuenta"
 
 
 def limpiar(nombre):
@@ -121,8 +224,14 @@ class Canvas:
         items = []
         while url:
             for intento in range(4):
-                r = self.s.get(url, params=params)
-                if r.status_code == 403 and "throttle" in r.text.lower():
+                try:
+                    r = self.s.get(url, params=params, timeout=TIMEOUT)
+                except (requests.ConnectionError, requests.Timeout):
+                    if intento == 3:
+                        raise
+                    time.sleep(2 * (intento + 1)); continue
+                throttled = r.status_code == 403 and "throttle" in r.text.lower()
+                if throttled or r.status_code in (429, 502, 503, 504):
                     time.sleep(2 * (intento + 1)); continue
                 r.raise_for_status(); break
             else:
@@ -141,7 +250,7 @@ class Canvas:
         return None
 
     def _get_json(self, path):
-        r = self.s.get(f"{self.base}{path}")
+        r = self.s.get(f"{self.base}{path}", timeout=TIMEOUT)
         r.raise_for_status()
         return r.json()
 
@@ -207,7 +316,7 @@ class Canvas:
     def entrega(self, cid, aid):
         """Mi entrega (submission) de una tarea, con el historial de intentos."""
         r = self.s.get(f"{self.base}/api/v1/courses/{cid}/assignments/{aid}/submissions/self",
-                       params={"include[]": "submission_history"})
+                       params={"include[]": "submission_history"}, timeout=TIMEOUT)
         r.raise_for_status()
         return r.json()
 
@@ -227,11 +336,22 @@ def bajar(api, url, destino, size=-1):
     if destino.exists() and size >= 0 and destino.stat().st_size == size:
         return False
     destino.parent.mkdir(parents=True, exist_ok=True)
-    with api.s.get(url, stream=True) as r:
-        r.raise_for_status()
-        with open(destino, "wb") as fh:
-            for chunk in r.iter_content(8192):
-                fh.write(chunk)
+    # Se baja a un .part y se renombra al final: si se corta la red o se cierra
+    # el programa, no queda un archivo a medias con el nombre bueno.
+    parcial = destino.with_name(destino.name + ".part")
+    try:
+        with api.s.get(url, stream=True, timeout=TIMEOUT) as r:
+            r.raise_for_status()
+            with open(parcial, "wb") as fh:
+                for chunk in r.iter_content(65536):
+                    fh.write(chunk)
+        os.replace(parcial, destino)
+    finally:
+        if parcial.exists():
+            try:
+                parcial.unlink()
+            except OSError:
+                pass
     return True
 
 

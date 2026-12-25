@@ -13,14 +13,17 @@ USO:
 Abre automáticamente el navegador en http://127.0.0.1:8765/ (o el puerto que
 haya quedado libre si ese estaba ocupado).
 """
+import os
 import sys
 import json
+import subprocess
 import threading
 import webbrowser
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
+import canvas_descargar as cd
 from canvas_descargar import cargar_config, Canvas, descargar_curso, limpiar, DEFAULT_DEST
 
 # La consola de Windows (cp1252) no puede imprimir acentos ni símbolos:
@@ -32,8 +35,10 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 HERE = Path(__file__).resolve().parent
-GUI_HTML = HERE / "gui.html"
-PREFS_FILE = HERE / "canvas_gui_prefs.json"   # preferencias (ocultos/orden) por usuario
+GUI_HTML = cd.RECURSOS / "gui.html"
+# Preferencias (ocultos/orden) por usuario de Canvas. Desde el repo se mantienen
+# junto al script; en la versión portable van a la carpeta del usuario.
+PREFS_FILE = (cd.DATA_DIR if cd.CONGELADO else HERE) / "canvas_gui_prefs.json"
 PUERTO_PREFERIDO = 8765
 
 # ---------------------------------------------------------------------------
@@ -53,6 +58,9 @@ _log_lock = threading.Lock()
 _log_lineas = []
 _resumen = None
 _dest_actual = ""              # se completa recién cuando arranca una descarga
+_cancelar = threading.Event()  # pedido de cancelar la descarga en curso
+_parcial = [0]                 # archivos nuevos del curso en curso (para el resumen si se cancela)
+_httpd = None                  # servidor, para poder apagarlo desde la página
 
 
 def _try_cargar_config():
@@ -63,6 +71,18 @@ def _try_cargar_config():
         return None
     except BaseException:
         return None
+
+
+def _reiniciar_sesion():
+    """Olvida la conexión y los cachés (al cambiar de cuenta)."""
+    global _canvas, _cursos_cache, _cursos_by_id, _user_id
+    with _state_lock:
+        _canvas = None
+        _cursos_cache = None
+        _cursos_by_id = {}
+        _carpetas_cache.clear()
+        _modulos_cache.clear()
+        _user_id = None
 
 
 def get_canvas():
@@ -115,9 +135,23 @@ def _obtener_modulos(cid):
         return _modulos_cache[cid]
 
 
+class Cancelado(BaseException):
+    pass
+
+
 def _log(linea):
     with _log_lock:
         _log_lineas.append(str(linea))
+
+
+def _log_descarga(linea):
+    """Log que usa la descarga: cada línea es un punto donde se puede cancelar."""
+    _log(linea)
+    texto = str(linea)
+    if texto.startswith("  ↓ [") and not texto.startswith("  ↓ [html]"):
+        _parcial[0] += 1
+    if _cancelar.is_set():
+        raise Cancelado()
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +168,7 @@ def _obtener_user_id():
         if _user_id is None:
             try:
                 api = get_canvas()
-                r = api.s.get(f"{api.base}/api/v1/users/self")
+                r = api.s.get(f"{api.base}/api/v1/users/self", timeout=cd.TIMEOUT)
                 r.raise_for_status()
                 _user_id = str(r.json().get("id", "default"))
             except Exception:
@@ -167,6 +201,7 @@ def _guardar_prefs(prefs):
             "ocultos": [int(x) for x in (prefs.get("ocultos") or []) if isinstance(x, (int, float, str)) and str(x).lstrip("-").isdigit()],
             "orden": prefs.get("orden") or {},
         }
+        PREFS_FILE.parent.mkdir(parents=True, exist_ok=True)
         PREFS_FILE.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -196,19 +231,28 @@ def _ejecutar_descarga(cursos_sel, fuentes, dest, por_termino=False):
             carpetas_ids_set = None if carpetas_ids is None else set(carpetas_ids)
             modulos_ids = sel.get("modulos")
             modulos_ids_set = None if modulos_ids is None else set(modulos_ids)
-            curso = cache_ids.get(cid) or {"id": cid, "name": f"curso_{cid}"}
+            curso = cache_ids.get(cid) or cd._resolver_curso(api, cid)
+            if _cancelar.is_set():
+                break
+            _parcial[0] = 0
             try:
                 n, s = descargar_curso(
                     api, curso, dest, fuentes,
-                    carpetas_ids=carpetas_ids_set, log=_log, por_termino=por_termino,
+                    carpetas_ids=carpetas_ids_set, log=_log_descarga, por_termino=por_termino,
                     modulos_ids=modulos_ids_set,
                 )
                 total_n += n
                 total_s += s
+            except Cancelado:
+                total_n += _parcial[0]
+                break
             except Exception as e:
                 errores += 1
                 _log(f"✗ curso {curso.get('name', cid)}: {e}")
-        _resumen = {"nuevos": total_n, "saltados": total_s, "errores": errores}
+        if _cancelar.is_set():
+            _log("■ Descarga cancelada. Lo que alcanzó a bajar quedó guardado.")
+        _resumen = {"nuevos": total_n, "saltados": total_s, "errores": errores,
+                    "cancelado": _cancelar.is_set()}
     finally:
         with _descarga_lock:
             _descarga_activa = False
@@ -240,10 +284,36 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
         return json.loads(crudo.decode("utf-8") or "{}")
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        if sys.stderr:
+            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    # ---- seguridad ----
+    # El servidor solo escucha en 127.0.0.1, pero una página web cualquiera
+    # abierta en el mismo PC podría intentar hablarle. Se rechaza:
+    #  - un Host que no sea 127.0.0.1/localhost (evita DNS rebinding);
+    #  - un POST sin la cabecera X-Canvas-App (un sitio ajeno no puede
+    #    agregarla sin un preflight CORS, que este servidor nunca aprueba);
+    #  - un Origin distinto del propio.
+    def _host_valido(self):
+        host = (self.headers.get("Host") or "").lower()
+        puerto = self.server.server_address[1]
+        return host in (f"127.0.0.1:{puerto}", f"localhost:{puerto}")
+
+    def _post_valido(self):
+        if self.headers.get("X-Canvas-App") != "1":
+            return False
+        origen = self.headers.get("Origin")
+        if origen:
+            puerto = self.server.server_address[1]
+            return origen.lower() in (f"http://127.0.0.1:{puerto}", f"http://localhost:{puerto}")
+        return True
 
     # ---- ruteo ----
     def do_GET(self):
+        if not self._host_valido():
+            self.close_connection = True
+            self._send_json({"error": "host no permitido"}, 403)
+            return
         partes = urlsplit(self.path)
         ruta = partes.path
         qs = parse_qs(partes.query)
@@ -260,6 +330,8 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
                 self._get_modulos(qs)
             elif ruta == "/api/prefs":
                 self._send_json(_leer_prefs())
+            elif ruta == "/canvas.ico" or ruta == "/favicon.ico":
+                self._get_icono()
             elif ruta == "/api/progreso":
                 self._get_progreso(qs)
             else:
@@ -268,10 +340,27 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(e)}, 500)
 
     def do_POST(self):
+        if not (self._host_valido() and self._post_valido()):
+            # Sin leer el cuerpo, la conexión keep-alive quedaría desalineada.
+            self.close_connection = True
+            self._send_json({"error": "pedido no permitido"}, 403)
+            return
         ruta = urlsplit(self.path).path
         try:
             if ruta == "/api/descargar":
                 self._post_descargar()
+            elif ruta == "/api/config":
+                self._post_config()
+            elif ruta == "/api/salir":
+                self._post_salir()
+            elif ruta == "/api/cancelar":
+                _cancelar.set()
+                self._send_json({"ok": True})
+            elif ruta == "/api/abrir-carpeta":
+                self._post_abrir_carpeta()
+            elif ruta == "/api/apagar":
+                self._send_json({"ok": True})
+                threading.Thread(target=_httpd.shutdown, daemon=True).start()
             elif ruta == "/api/prefs":
                 _guardar_prefs(self._body_json())
                 self._send_json({"ok": True})
@@ -287,9 +376,67 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
             return
         self._send_html(GUI_HTML.read_text(encoding="utf-8"))
 
+    def _get_icono(self):
+        ico = cd.RECURSOS / "canvas.ico"
+        if not ico.exists():
+            self._send_json({"error": "no encontrado"}, 404)
+            return
+        body = ico.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/x-icon")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _get_estado(self):
         cfg = _try_cargar_config()
-        self._send_json({"config": cfg is not None})
+        guardada = cd.USER_CONFIG_FILE.exists()
+        self._send_json({
+            "config": cfg is not None,
+            "canvas": cfg[0] if cfg else None,
+            # Solo la config guardada desde la interfaz se puede cambiar desde acá
+            # (.env y variables de entorno se editan a mano).
+            "editable": cfg is None or (guardada and cfg == cd._leer_config_usuario_norm()),
+            "dest_defecto": str(DEFAULT_DEST),
+            "portable": bool(cd.CONGELADO),
+        })
+
+    def _post_config(self):
+        data = self._body_json()
+        base = cd.normalizar_url(data.get("base_url"))
+        token = (data.get("token") or "").strip()
+        try:
+            nombre = cd.verificar_conexion(base, token)
+        except ValueError as e:
+            self._send_json({"ok": False, "error": str(e)}, 400)
+            return
+        cd.guardar_config_usuario(base, token)
+        _reiniciar_sesion()
+        self._send_json({"ok": True, "nombre": nombre, "canvas": base})
+
+    def _post_salir(self):
+        with _descarga_lock:
+            if _descarga_activa:
+                self._send_json({"error": "Esperá a que termine la descarga."}, 409)
+                return
+        cd.borrar_config_usuario()
+        _reiniciar_sesion()
+        self._send_json({"ok": True})
+
+    def _post_abrir_carpeta(self):
+        # Solo abre la carpeta de la última descarga o la de por defecto, nunca
+        # una ruta que mande la página.
+        carpeta = Path(_dest_actual) if _dest_actual else DEFAULT_DEST
+        if not carpeta.is_dir():
+            self._send_json({"error": "La carpeta todavía no existe."}, 404)
+            return
+        if os.name == "nt":
+            os.startfile(str(carpeta))  # noqa: abre el Explorador
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(carpeta)])
+        else:
+            subprocess.Popen(["xdg-open", str(carpeta)])
+        self._send_json({"ok": True})
 
     def _get_cursos(self, qs):
         recargar = qs.get("recargar", ["0"])[0] == "1"
@@ -376,6 +523,7 @@ class CanvasGUIHandler(BaseHTTPRequestHandler):
         with _log_lock:
             _log_lineas = []
         _resumen = None
+        _cancelar.clear()
         _dest_actual = str(dest)
 
         hilo = threading.Thread(
@@ -411,7 +559,8 @@ def _elegir_servidor():
 
 
 def main():
-    httpd = _elegir_servidor()
+    global _httpd
+    httpd = _httpd = _elegir_servidor()
     puerto = httpd.server_address[1]
     url = f"http://127.0.0.1:{puerto}/"
     print(f"Descargador de Canvas: servidor iniciado en {url}")
@@ -425,7 +574,7 @@ def main():
     except KeyboardInterrupt:
         print("\nCerrando servidor...")
     finally:
-        httpd.shutdown()
+        httpd.server_close()
 
 
 if __name__ == "__main__":

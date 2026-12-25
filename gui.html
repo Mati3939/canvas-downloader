@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Descargador de Canvas</title>
+<link rel="icon" href="/canvas.ico">
 <style>
   /* ---- Tokens: tema claro (papel) por defecto ---- */
   :root {
@@ -131,6 +132,34 @@
   .aviso h2 { font-family: var(--serif); margin: 0 0 0.6rem; font-size: 1.15rem; }
   .aviso code { background: var(--panel-2); padding: 0.12em 0.4em; border-radius: 4px; font-family: var(--mono); font-size: 0.85em; }
   .aviso pre { background: var(--panel-2); padding: 0.8rem; border-radius: 8px; overflow-x: auto; font-family: var(--mono); font-size: 0.8em; }
+
+  /* ---- Conexión (primera vez) ---- */
+  .conectar { max-width: 34rem; margin: 1rem auto; }
+  .conectar p.intro { color: var(--muted); margin: 0 0 1.1rem; }
+  .conectar label.lbl { display: block; font-weight: 600; font-size: 0.9rem; margin: 0.9rem 0 0.3rem; }
+  .conectar input[type="text"], .conectar input[type="password"] {
+    display: block; width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px;
+    border: 1px solid var(--border-strong); background: var(--panel-2);
+    color: var(--text); font-size: 0.95rem; font-family: var(--sans);
+  }
+  .conectar input:focus { outline: 2px solid var(--accent-border); border-color: var(--accent); }
+  .conectar .ayuda-campo { font-size: 0.78rem; color: var(--muted); margin-top: 0.3rem; }
+  .conectar details { margin-top: 0.7rem; font-size: 0.85rem; }
+  .conectar details summary { cursor: pointer; color: var(--accent); }
+  .conectar details ol { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .conectar .mostrar { font-size: 0.8rem; margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; color: var(--muted); }
+  #btn-conectar {
+    margin-top: 1.2rem; width: 100%; padding: 0.7rem; border-radius: 9px; border: none;
+    background: var(--accent); color: var(--accent-contrast); font-size: 0.98rem; font-weight: 600; cursor: pointer;
+  }
+  #btn-conectar:disabled { opacity: 0.6; cursor: wait; }
+  #conectar-error { color: var(--danger); font-size: 0.86rem; margin-top: 0.7rem; min-height: 1.2em; }
+  .conectar .privado { font-size: 0.76rem; color: var(--muted); margin-top: 0.8rem; }
+  .cuenta { font-size: 0.8rem; color: var(--muted); display: none; align-items: center; gap: 0.4rem; }
+  .cuenta b { color: var(--text); font-weight: 600; }
+  .acciones-fin { display: none; gap: 0.45rem; margin-top: 0.6rem; }
+  .acciones-fin .btn-sec { flex: 1; }
+  #btn-cancelar { display: none; width: 100%; margin-top: 0.5rem; }
 
   /* ---- Layout principal ---- */
   .layout { display: grid; grid-template-columns: minmax(0, 8fr) minmax(310px, 4fr); gap: 1.3rem; align-items: start; }
@@ -366,13 +395,41 @@
       <div class="sub">Bajá a tu disco el material de tus cursos: archivos, módulos, tareas, anuncios y foros.</div>
     </div>
     <div class="header-acciones">
+      <span class="cuenta" id="cuenta">Conectado a <b id="cuenta-host"></b></span>
+      <button class="btn-sec" id="btn-cambiar" style="display:none" title="Desconecta esta cuenta para entrar con otra">Cambiar cuenta</button>
       <button class="btn-sec" id="btn-recargar" title="Vuelve a pedir la lista de cursos a Canvas">↻ Recargar cursos</button>
       <button class="btn-sec" id="btn-tema" title="Cambiar tema claro/oscuro">◐ Tema</button>
+      <button class="btn-sec" id="btn-apagar" style="display:none" title="Cierra el programa (también podés cerrar esta pestaña y seguirá en segundo plano)">⏻ Cerrar programa</button>
     </div>
   </header>
 
   <div id="error-banner"><button id="cerrar-error" title="cerrar">&times;</button><span id="error-texto"></span></div>
-  <div id="aviso-config" class="aviso" style="display:none"></div>
+  <div id="aviso-config" class="aviso conectar" style="display:none">
+    <h2>Conectá tu Canvas</h2>
+    <p class="intro">Se hace una sola vez. Tus datos quedan guardados solo en este computador.</p>
+    <form id="form-conectar" autocomplete="off">
+      <label class="lbl" for="cfg-url">Dirección de tu Canvas</label>
+      <input type="text" id="cfg-url" placeholder="tu-universidad.instructure.com" spellcheck="false">
+      <div class="ayuda-campo">La misma que ves en el navegador cuando entrás a Canvas.</div>
+
+      <label class="lbl" for="cfg-token">Token de acceso</label>
+      <input type="password" id="cfg-token" placeholder="Pegá acá tu token" spellcheck="false">
+      <label class="mostrar"><input type="checkbox" id="cfg-ver"> Mostrar token</label>
+      <details>
+        <summary>¿Cómo saco mi token?</summary>
+        <ol>
+          <li>Entrá a Canvas en el navegador.</li>
+          <li>Abrí <b>Cuenta</b> (tu foto, arriba a la izquierda) y luego <b>Configuración</b>.</li>
+          <li>Bajá hasta <b>Tokens de acceso aprobados</b> y apretá <b>+ Nuevo token de acceso</b>.</li>
+          <li>En "Propósito" escribí algo como "Descargador", y generalo.</li>
+          <li>Copiá el token que aparece (Canvas lo muestra una sola vez) y pegalo acá.</li>
+        </ol>
+      </details>
+      <button type="submit" id="btn-conectar">Conectar</button>
+      <div id="conectar-error" role="alert"></div>
+      <p class="privado">El token da acceso a tu cuenta de Canvas: no lo compartas con nadie. Si algún día querés anularlo, borralo en la misma página de Canvas donde lo creaste.</p>
+    </form>
+  </div>
 
   <div class="layout" id="layout" style="display:none">
     <section class="panel arbol">
@@ -415,7 +472,7 @@
         <label class="chip"><input type="checkbox" id="f-entregas">
           <span><span class="chip-nombre">Mis entregas</span><span class="chip-desc">Lo que vos entregaste en cada tarea</span></span></label>
         <label class="chip"><input type="checkbox" id="f-anuncios" checked>
-          <span><span class="chip-nombre">Anuncios</span><span class="chip-desc">Mensajes del profesor y adjuntos</span></span></label>
+          <span><span class="chip-nombre">Anuncios</span><span class="chip-desc">Avisos del curso y sus adjuntos</span></span></label>
         <label class="chip"><input type="checkbox" id="f-discusiones" checked>
           <span><span class="chip-nombre">Discusiones</span><span class="chip-desc">Foros del curso y sus adjuntos</span></span></label>
       </div>
@@ -431,6 +488,7 @@
       </div>
 
       <button id="btn-descargar" disabled>Descargar selección</button>
+      <button class="btn-sec" id="btn-cancelar">Cancelar descarga</button>
       <div id="contador-sel">0 cursos seleccionados</div>
 
       <div class="progreso-head">
@@ -442,6 +500,9 @@
         <div class="stat st-nuevos"><b id="r-nuevos">0</b><span>nuevos</span></div>
         <div class="stat"><b id="r-saltados">0</b><span>ya existían</span></div>
         <div class="stat st-errores"><b id="r-errores">0</b><span>errores</span></div>
+      </div>
+      <div class="acciones-fin" id="acciones-fin">
+        <button class="btn-sec" id="btn-abrir">📂 Abrir carpeta</button>
       </div>
     </section>
   </div>
@@ -517,8 +578,23 @@
     $("error-banner").style.display = "none";
   });
 
+  // Todas las llamadas llevan esta cabecera: el servidor rechaza los POST sin
+  // ella, así otra página abierta en el navegador no puede usarlo.
+  function api(url, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "X-Canvas-App": "1" }, opts.headers || {});
+    return fetch(url, opts);
+  }
+  function postJSON(url, obj) {
+    return fetchJSON(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(obj || {}),
+    });
+  }
+
   async function fetchJSON(url, opts) {
-    var resp = await fetch(url, opts);
+    var resp = await api(url, opts);
     var data = null;
     try { data = await resp.json(); } catch (e) { /* respuesta sin cuerpo JSON */ }
     return { status: resp.status, ok: resp.ok, data: data };
@@ -531,10 +607,15 @@
     try {
       var r = await fetchJSON("/api/estado");
       if (!r.ok) { mostrarError("No se pudo consultar /api/estado (HTTP " + r.status + ")."); return; }
-      if (!r.data || !r.data.config) {
+      estado = r.data || {};
+      if (estado.dest_defecto) $("dest").placeholder = estado.dest_defecto + "  (por defecto)";
+      if (estado.portable) $("btn-apagar").style.display = "";
+      if (!estado.config) {
         mostrarAvisoConfig();
         return;
       }
+      mostrarCuenta();
+      $("aviso-config").style.display = "none";
       $("layout").style.display = "grid";
       await cargarPrefs();
       await cargarCursos(false);
@@ -544,19 +625,83 @@
     }
   }
 
-  function mostrarAvisoConfig() {
-    var aviso = $("aviso-config");
-    aviso.style.display = "block";
-    aviso.innerHTML =
-      "<h2>Falta configurar Canvas</h2>" +
-      "<p>No se encontró <code>CANVAS_BASE_URL</code> / <code>CANVAS_TOKEN</code>. Configurá alguna de estas opciones junto a <code>canvas_descargar.py</code>:</p>" +
-      "<p><b>Opción A — archivo <code>.env</code>:</b></p>" +
-      "<pre>CANVAS_BASE_URL=https://TU-INSTITUCION.instructure.com\nCANVAS_TOKEN=tu_token</pre>" +
-      "<p><b>Opción B — archivo <code>canvas_config.json</code>:</b></p>" +
-      "<pre>{\n  \"base_url\": \"https://tu-institucion.instructure.com\",\n  \"token\": \"xxxx\"\n}</pre>" +
-      "<p>El token se genera en Canvas: Cuenta → Configuración → Tokens de acceso aprobados.</p>" +
-      "<p>Después de configurar, recargá esta página.</p>";
+  var estado = {};
+
+  function mostrarCuenta() {
+    if (!estado.canvas) return;
+    $("cuenta-host").textContent = estado.canvas.replace(/^https?:\/\//, "");
+    $("cuenta").style.display = "inline-flex";
+    $("btn-cambiar").style.display = estado.editable ? "" : "none";
+    $("btn-recargar").style.display = "";
   }
+
+  function mostrarAvisoConfig() {
+    $("layout").style.display = "none";
+    $("cuenta").style.display = "none";
+    $("btn-cambiar").style.display = "none";
+    $("btn-recargar").style.display = "none";
+    $("aviso-config").style.display = "block";
+    $("conectar-error").textContent = "";
+    setTimeout(function () { $("cfg-url").focus(); }, 50);
+  }
+
+  $("cfg-ver").addEventListener("change", function () {
+    $("cfg-token").type = $("cfg-ver").checked ? "text" : "password";
+  });
+
+  $("form-conectar").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var btn = $("btn-conectar");
+    $("conectar-error").textContent = "";
+    btn.disabled = true;
+    btn.textContent = "Probando conexión…";
+    try {
+      var r = await postJSON("/api/config", {
+        base_url: $("cfg-url").value, token: $("cfg-token").value,
+      });
+      if (!r.ok || !r.data || !r.data.ok) {
+        $("conectar-error").textContent = (r.data && r.data.error) || ("No se pudo conectar (HTTP " + r.status + ").");
+        return;
+      }
+      $("cfg-token").value = "";
+      courseState = {};
+      await init();
+    } catch (err) {
+      $("conectar-error").textContent = "No se pudo hablar con el programa: " + err;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Conectar";
+    }
+  });
+
+  $("btn-cambiar").addEventListener("click", async function () {
+    if (descargaActiva) { mostrarError("Esperá a que termine la descarga."); return; }
+    if (!confirm("¿Desconectar esta cuenta? Vas a tener que pegar un token de nuevo.")) return;
+    var r = await postJSON("/api/salir");
+    if (!r.ok) { mostrarError((r.data && r.data.error) || "No se pudo desconectar."); return; }
+    courseState = {};
+    cursosData = { activos: [], pasados: [] };
+    estado.config = false;
+    mostrarAvisoConfig();
+  });
+
+  $("btn-apagar").addEventListener("click", async function () {
+    if (descargaActiva && !confirm("Hay una descarga en curso. ¿Cerrar igual?")) return;
+    try { await postJSON("/api/apagar"); } catch (e) {}
+    document.body.innerHTML = '<div class="app"><div class="aviso" style="margin:3rem auto">' +
+      '<h2>Listo, el programa se cerró</h2><p>Ya podés cerrar esta pestaña. Para volver a usarlo, abrí el programa de nuevo.</p></div></div>';
+  });
+
+  $("btn-cancelar").addEventListener("click", async function () {
+    $("btn-cancelar").disabled = true;
+    $("btn-cancelar").textContent = "Cancelando…";
+    await postJSON("/api/cancelar");
+  });
+
+  $("btn-abrir").addEventListener("click", async function () {
+    var r = await postJSON("/api/abrir-carpeta");
+    if (!r.ok) mostrarError((r.data && r.data.error) || "No se pudo abrir la carpeta.");
+  });
 
   async function cargarCursos(recargar) {
     var r = await fetchJSON("/api/cursos" + (recargar ? "?recargar=1" : ""));
@@ -610,7 +755,7 @@
   function guardarPrefs() {
     if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
     prefsSaveTimer = setTimeout(function () {
-      fetch("/api/prefs", {
+      api("/api/prefs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(prefs),
@@ -1100,6 +1245,9 @@
   function actualizarBotonDescarga() {
     var n = buildSeleccion().length;
     $("btn-descargar").disabled = descargaActiva || n === 0;
+    var cancel = $("btn-cancelar");
+    cancel.style.display = descargaActiva ? "block" : "none";
+    if (!descargaActiva) { cancel.disabled = false; cancel.textContent = "Cancelar descarga"; }
   }
 
   // ---------------------------------------------------------------------
@@ -1143,12 +1291,9 @@
     setPill("activo");
     $("log").textContent = "";
     $("resumen").style.display = "none";
+    $("acciones-fin").style.display = "none";
     try {
-      var r = await fetchJSON("/api/descargar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      var r = await postJSON("/api/descargar", payload);
       if (r.status === 409) {
         mostrarError("Ya hay una descarga en curso.");
         descargaActiva = true; // sigue activa en el servidor; arrancamos el poll igual
@@ -1214,6 +1359,7 @@
     $("r-errores").textContent = resumen.errores;
     el.querySelector(".st-errores").classList.toggle("cero", !resumen.errores);
     el.style.display = "grid";
+    $("acciones-fin").style.display = "flex";
   }
 
   init();

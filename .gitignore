@@ -11,3 +11,8 @@ __pycache__/
 
 # Salida de descargas (por si se apunta dentro del repo)
 Canvas (descarga)/
+
+# Builds de PyInstaller
+build/
+dist/
+*.part

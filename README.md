@@ -12,12 +12,25 @@ Descargador de material de cursos de **Canvas LMS** (Instructure), con interfaz 
 | **Módulos** | Archivos de cada módulo y archivos embebidos en sus páginas (filtrable por módulo) |
 | **Tareas** | Adjuntos del enunciado + snapshot `enunciado.html` |
 | **Mis entregas** | Los archivos que vos entregaste en cada tarea (con historial de intentos) |
-| **Anuncios** | Mensajes del profesor con sus adjuntos + snapshot HTML |
+| **Anuncios** | Avisos del curso con sus adjuntos + snapshot HTML |
 | **Discusiones** | Foros del curso con sus adjuntos + snapshot HTML |
 
 Funciona también con **cursos pasados/concluidos** (inscripciones anteriores), incluso cuando la pestaña Archivos está bloqueada y el material solo es accesible vía Módulos. El contenido escrito (páginas, enunciados, anuncios) se conserva como archivos `.html`.
 
-## Configuración
+## Versión portable para Windows (sin instalar Python)
+
+`Canvas Downloader.exe` es un solo archivo: doble clic, se abre la interfaz en el navegador y la primera vez pide la dirección de Canvas y el token (se guardan en `%APPDATA%\Canvas Downloader`, solo en ese PC). Las descargas van por defecto a `Descargas\Canvas`.
+
+Cómo se construye:
+
+- **GitHub Actions**: cada push a la rama `portable` corre `.github/workflows/construir-exe.yml` en Windows y deja `Canvas-Downloader-Windows.zip` (exe + `LEEME.txt`) en la pestaña *Actions*, dentro de la corrida, en *Artifacts*.
+- **En tu PC**: `empaquetado\construir_exe.bat` (necesita Python). Deja el exe en `dist\`.
+
+`empaquetado/LEEME.txt` son las instrucciones cortas para quien recibe el exe.
+
+## Configuración (uso desde el código)
+
+La forma más simple es abrir la interfaz (`python canvas_gui.py`) y conectar la cuenta ahí. También sirve lo de siempre:
 
 1. Generá un token en Canvas: **Cuenta → Configuración → Tokens de acceso aprobados → "+ Nuevo token de acceso"**.
 2. Creá un archivo `.env` junto a los scripts (no se commitea):
@@ -27,7 +40,7 @@ CANVAS_URL=https://tu-institucion.instructure.com
 CANVAS_TOKEN=tu_token
 ```
 
-También se aceptan variables de entorno o un `canvas_config.json` (`{"base_url": "...", "token": "..."}`). Prioridad: variables de entorno > json > `.env`.
+También se aceptan variables de entorno o un `canvas_config.json` (`{"base_url": "...", "token": "..."}`). Prioridad: variables de entorno > json > `.env` > cuenta conectada desde la interfaz.
 
 3. Instalá la única dependencia:
 
@@ -64,7 +77,7 @@ python canvas_descargar.py --curso 12345 --solo-modulos
 python canvas_descargar.py --curso 12345 --dest "D:\Universidad\Canvas"
 ```
 
-Destino por defecto: `../Archivos oficiales/Canvas (descarga)/` relativo a la carpeta del script.
+Destino por defecto: `Descargas/Canvas` (o la variable `CANVAS_DEST`). Si existe `../Archivos oficiales/` junto al repo, se sigue usando `../Archivos oficiales/Canvas (descarga)/` como antes.
 
 ### Salida JSON y descarga selectiva
 
