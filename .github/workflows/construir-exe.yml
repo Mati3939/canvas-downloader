@@ -3,12 +3,14 @@ name: Construir exe de Windows
 # Construye "Canvas Downloader.exe" en una máquina Windows de GitHub y lo deja
 # como artefacto descargable (pestaña Actions > la corrida > Artifacts),
 # un zip con el exe y LEEME.txt listo para mandar.
-# Con un tag v* (por ejemplo v1.0.0) además publica un release con el zip.
+# Al publicar un release en GitHub (con destino la rama portable), le agrega
+# solo el zip con el exe y el LEEME, y las notas si venían vacías.
 on:
   push:
     branches: [portable]
-    tags: ["v*"]
     paths-ignore: ["**.md"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -65,13 +67,16 @@ jobs:
           path: paquete/
           retention-days: 90
 
-      - name: Publicar release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Subir el zip al release
+        if: github.event_name == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           Compress-Archive -Path paquete\* -DestinationPath "Canvas-Downloader-Windows.zip" -Force
-          gh release create "${{ github.ref_name }}" "Canvas-Downloader-Windows.zip" `
-            --title "Canvas Downloader ${{ github.ref_name }}" `
-            --notes-file empaquetado/NOTAS_VERSION.md
+          gh release upload "$env:TAG" "Canvas-Downloader-Windows.zip" --clobber --repo "${{ github.repository }}"
+          $notas = gh release view "$env:TAG" --json body -q .body --repo "${{ github.repository }}"
+          if (-not $notas) {
+            gh release edit "$env:TAG" --notes-file empaquetado/NOTAS_VERSION.md --repo "${{ github.repository }}"
+          }

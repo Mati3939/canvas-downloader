@@ -24,7 +24,7 @@ Funciona también con **cursos pasados/concluidos** (inscripciones anteriores), 
 Cómo se construye:
 
 - **GitHub Actions**: cada push a la rama `portable` corre `.github/workflows/construir-exe.yml` en Windows y deja el artefacto `Canvas-Downloader-Windows` (un zip con el exe y `LEEME.txt`) en la pestaña *Actions*, dentro de la corrida, en *Artifacts*.
-- **Release**: al subir un tag `v*` (por ejemplo `v1.0.0`), el mismo workflow publica un release con `Canvas-Downloader-Windows.zip`.
+- **Release**: al publicar un release en GitHub con destino la rama `portable`, el mismo workflow le sube `Canvas-Downloader-Windows.zip` (y las notas de `empaquetado/NOTAS_VERSION.md` si iban vacías).
 - **En tu PC**: `empaquetado\construir_exe.bat` (necesita Python). Deja el exe en `dist\`.
 
 `empaquetado/LEEME.txt` son las instrucciones cortas para quien recibe el exe.
