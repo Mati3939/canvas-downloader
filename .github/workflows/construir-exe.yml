@@ -1,7 +1,8 @@
 name: Construir exe de Windows
 
 # Construye "Canvas Downloader.exe" en una máquina Windows de GitHub y lo deja
-# como artefacto descargable (pestaña Actions > la corrida > Artifacts).
+# como artefacto descargable (pestaña Actions > la corrida > Artifacts),
+# un zip con el exe y LEEME.txt listo para mandar.
 on:
   push:
     branches: [portable]
@@ -45,16 +46,16 @@ jobs:
           Get-Process "Canvas Downloader" -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not $ok) { throw "El exe no respondió en 127.0.0.1:8765" }
 
-      - name: Armar zip para compartir
+      - name: Armar carpeta para compartir
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path paquete | Out-Null
           Copy-Item "dist\Canvas Downloader.exe" paquete\
           Copy-Item empaquetado\LEEME.txt paquete\
-          Compress-Archive -Path paquete\* -DestinationPath "Canvas-Downloader-Windows.zip"
 
+      # GitHub entrega el artefacto como un zip: adentro vienen el exe y el LEEME.
       - uses: actions/upload-artifact@v4
         with:
           name: Canvas-Downloader-Windows
-          path: Canvas-Downloader-Windows.zip
+          path: paquete/
           retention-days: 90

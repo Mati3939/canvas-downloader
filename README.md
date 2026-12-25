@@ -23,7 +23,7 @@ Funciona también con **cursos pasados/concluidos** (inscripciones anteriores), 
 
 Cómo se construye:
 
-- **GitHub Actions**: cada push a la rama `portable` corre `.github/workflows/construir-exe.yml` en Windows y deja `Canvas-Downloader-Windows.zip` (exe + `LEEME.txt`) en la pestaña *Actions*, dentro de la corrida, en *Artifacts*.
+- **GitHub Actions**: cada push a la rama `portable` corre `.github/workflows/construir-exe.yml` en Windows y deja el artefacto `Canvas-Downloader-Windows` (un zip con el exe y `LEEME.txt`) en la pestaña *Actions*, dentro de la corrida, en *Artifacts*.
 - **En tu PC**: `empaquetado\construir_exe.bat` (necesita Python). Deja el exe en `dist\`.
 
 `empaquetado/LEEME.txt` son las instrucciones cortas para quien recibe el exe.
