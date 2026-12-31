@@ -1,141 +1,230 @@
-// Transcripcion de audio con la API gratuita de Gemini.
+// API gratuita de Gemini (Interactions API): transcribir el audio de las
+// clases y sacar lo importante de una transcripcion.
 //
-// Cada parte de una grabacion dura como mucho ~10 minutos y se transcribe
-// en su propio pedido. Asi la respuesta nunca es tan larga como para que el
-// modelo corte o resuma (lo que pasaba al pedirle una hora completa de una
-// vez), y si una parte falla se reintenta solo esa.
+// Los modelos de Google cambian seguido (gemini-2.5-flash se retiro el 1 de
+// diciembre de 2026), asi que cada pedido lleva una lista: si el primero ya
+// no existe o se quedo sin cuota, sigue con el siguiente.
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { alinear, type Palabra, segmentosDePalabras, segmentosDeTexto, type Tramo } from "./tramos.ts";
 
-export const MODELO_POR_DEFECTO = "gemini-2.5-flash";
-/** Gemini acepta hasta 20 MB por pedido con el audio incluido. */
-export const MAX_BYTES_EN_LINEA = 19 * 1024 * 1024;
+const URL_INTERACCIONES = "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+/** Modelos hechos solo para transcribir: dan el tiempo de cada palabra y
+ * distinguen voces. El segundo es el nombre anterior del primero. */
+export const MODELOS_TRANSCRIPCION = ["gemini-transcribe-1", "gemini-3.5-transcribe"];
+/** Modelo general que tambien entiende audio, si los de arriba fallan. */
+export const MODELO_AUDIO_RESPALDO = "gemini-3.5-flash-lite";
+/** Para leer una transcripcion completa: el mejor gratuito y uno con mas cuota. */
+export const MODELOS_ANALISIS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+
+/** Gemini acepta 20 MB por pedido; en base64 el audio crece un tercio. */
+export const MAX_BYTES_EN_LINEA = 14 * 1024 * 1024;
 
 export class ErrorGemini extends Error {
-  constructor(mensaje: string, readonly reintentable: boolean) {
+  constructor(
+    mensaje: string,
+    readonly reintentable: boolean,
+    /** Con otro modelo podria resultar: no existe, sin cuota o pedido no soportado. */
+    readonly probarOtro = false,
+  ) {
     super(mensaje);
   }
 }
 
-export function instrucciones(parte: number, totalMinutos: number): string {
-  return [
-    `Transcribe palabra por palabra este audio de una clase universitaria en español de Chile.`,
-    `Es la parte ${parte + 1} de una grabación más larga y dura unos ${
-      Math.max(1, Math.round(totalMinutos))
-    } minutos.`,
-    ``,
-    `Reglas:`,
-    `- Transcribe todo, de principio a fin. No resumas, no te saltes partes y no te detengas antes de que termine el audio.`,
-    `- Escribe en párrafos. Empieza cada párrafo con una marca de tiempo [mm:ss] contada desde el inicio de esta parte, más o menos una por minuto.`,
-    `- Si cambia quien habla y se nota, indícalo con "Profe:" o "Estudiante:" al inicio del párrafo.`,
-    `- Si algo no se entiende escribe [inaudible]. Si hay un silencio largo escribe [silencio].`,
-    `- No agregues títulos, comentarios ni nada que no se haya dicho.`,
-  ].join("\n");
-}
-
-/** "audio/mp4;codecs=mp4a.40.2" -> "audio/mp4" */
+/** Nombre del formato como lo espera Gemini. El iPhone graba "audio/mp4", que
+ * es lo mismo que m4a pero con un nombre que Gemini no lista. */
 export function mimeParaGemini(mime: string): string {
-  return mime.split(";")[0].trim().toLowerCase() || "audio/mp4";
+  const base = mime.split(";")[0].trim().toLowerCase();
+  return !base || base === "audio/mp4" || base === "audio/x-m4a" ? "audio/m4a" : base;
 }
 
-export function cuerpoPedido(
-  audio: Uint8Array,
+// ------------------------------------------------------------------ respuesta
+
+type Anotacion = {
+  type?: string;
+  text?: string;
+  speaker?: string | number;
+  start_offset?: string | number;
+  end_offset?: string | number;
+};
+type Interaccion = {
+  status?: string;
+  output_text?: string;
+  steps?: { type?: string; content?: { type?: string; text?: string; annotations?: Anotacion[] }[] }[];
+};
+
+/** "12.340s" o 12.34 -> 12.34 */
+export function segundos(v: string | number | undefined): number | null {
+  if (v === undefined || v === null) return null;
+  const n = typeof v === "number" ? v : parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function leerInteraccion(json: Interaccion): { texto: string; palabras: Palabra[] } {
+  const contenido = (json.steps ?? [])
+    .filter((s) => s.type === "model_output")
+    .flatMap((s) => s.content ?? [])
+    .filter((c) => c.text !== undefined);
+  const texto = (contenido.map((c) => c.text ?? "").join("") || json.output_text || "").trim();
+  const palabras: Palabra[] = [];
+  for (const a of contenido.flatMap((c) => c.annotations ?? [])) {
+    const inicio = segundos(a.start_offset);
+    if (a.type !== "word_info" || !a.text?.trim() || inicio === null) continue;
+    palabras.push({
+      texto: a.text.trim(),
+      inicio,
+      fin: segundos(a.end_offset) ?? inicio,
+      voz: a.speaker === undefined || a.speaker === "" ? null : String(a.speaker),
+    });
+  }
+  if (json.status && json.status !== "completed") {
+    throw new ErrorGemini(`Gemini no termino la respuesta (${json.status})`, true, true);
+  }
+  if (!texto && palabras.length === 0) throw new ErrorGemini("Gemini no devolvio texto", true);
+  return { texto, palabras };
+}
+
+async function pedir(clave: string, cuerpo: Record<string, unknown>, limiteMs = 100_000) {
+  const resp = await fetch(URL_INTERACCIONES, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": clave },
+    // store: false para que Google no deje guardada la conversacion.
+    body: JSON.stringify({ store: false, ...cuerpo }),
+    signal: AbortSignal.timeout(limiteMs),
+  });
+  if (!resp.ok) {
+    const detalle = (await resp.text()).slice(0, 300);
+    const cuota = resp.status === 429;
+    throw new ErrorGemini(
+      `Gemini ${resp.status}: ${detalle}`,
+      cuota || resp.status >= 500,
+      cuota || [400, 404].includes(resp.status),
+    );
+  }
+  return leerInteraccion(await resp.json());
+}
+
+/** Prueba los modelos en orden; solo pasa al siguiente si tiene sentido. */
+async function conRespaldo<T>(modelos: string[], fn: (modelo: string) => Promise<T>): Promise<T> {
+  let ultimo: unknown;
+  let algunoReintentable = false;
+  for (const modelo of modelos) {
+    try {
+      return await fn(modelo);
+    } catch (e) {
+      ultimo = e;
+      if (!(e instanceof ErrorGemini)) throw e;
+      algunoReintentable ||= e.reintentable;
+      if (!e.probarOtro) throw e;
+    }
+  }
+  const e = ultimo as ErrorGemini;
+  throw new ErrorGemini(e.message, algunoReintentable, true);
+}
+
+// ------------------------------------------------------------------ transcribir
+
+export function pedidoTranscripcion(
+  audio: string,
   mime: string,
-  parte: number,
-  minutos: number,
   modelo: string,
+  vocabulario: string[] | null,
 ) {
-  const config: Record<string, unknown> = { temperature: 0, maxOutputTokens: 32768 };
-  // En la familia 2.5 Flash el "razonamiento" no aporta a una transcripcion y
-  // gasta cuota: se apaga.
-  if (modelo.startsWith("gemini-2.5-flash")) config.thinkingConfig = { thinkingBudget: 0 };
   return {
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { inline_data: { mime_type: mimeParaGemini(mime), data: encodeBase64(audio) } },
-          { text: instrucciones(parte, minutos) },
-        ],
+    model: modelo,
+    input: [{ type: "audio", data: audio, mime_type: mime }],
+    generation_config: {
+      transcription_config: {
+        language_codes: ["es-419"],
+        // El vocabulario propio no se puede combinar con tiempos ni voces:
+        // por eso son dos pedidos que despues se alinean.
+        ...(vocabulario
+          ? { custom_vocabulary: vocabulario }
+          : { mode: { type: "verbatim", timestamp_granularities: ["word"], diarization_mode: "speaker" } }),
       },
-    ],
-    generationConfig: config,
+    },
   };
 }
 
-type RespuestaGemini = {
-  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-  promptFeedback?: { blockReason?: string };
-};
+const INSTRUCCIONES_RESPALDO = [
+  "Transcribe palabra por palabra este audio de una clase universitaria en español de Chile.",
+  "No resumas, no te saltes partes y no te detengas antes de que termine el audio.",
+  "Escribe en párrafos y empieza cada uno con una marca de tiempo [mm:ss] contada desde el inicio del audio, más o menos una por minuto.",
+  'Si cambia quien habla y se nota, empieza el párrafo con "Profe:" o "Estudiante:" después de la marca.',
+  "Si algo no se entiende escribe [inaudible]. No agregues títulos ni comentarios.",
+].join("\n");
 
-/** Texto y motivo de termino. Lanza si la respuesta vino cortada o vacia. */
-export function leerRespuesta(json: RespuestaGemini): { texto: string; finishReason: string } {
-  if (json.promptFeedback?.blockReason) {
-    throw new ErrorGemini(`Gemini bloqueo el audio (${json.promptFeedback.blockReason})`, false);
-  }
-  const c = json.candidates?.[0];
-  const texto = (c?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
-  const finishReason = c?.finishReason ?? "DESCONOCIDO";
-  if (finishReason === "MAX_TOKENS") {
-    throw new ErrorGemini("la transcripcion salio cortada (MAX_TOKENS)", true);
-  }
-  if (!texto) throw new ErrorGemini(`Gemini no devolvio texto (${finishReason})`, true);
-  return { texto, finishReason };
-}
-
+/**
+ * Transcribe una parte (hasta ~10 minutos) en tramos con su tiempo y quien
+ * habla. Si se entrega vocabulario del ramo, una segunda pasada corrige los
+ * terminos tecnicos; si esa pasada falla, queda la primera.
+ */
 export async function transcribir(
   audio: Uint8Array,
-  mime: string,
-  parte: number,
-  minutos: number,
+  mimeOriginal: string,
   clave: string,
-  modelo: string = MODELO_POR_DEFECTO,
-): Promise<{ texto: string; finishReason: string }> {
+  vocabulario: string[] = [],
+): Promise<{ tramos: Tramo[]; origen: string }> {
   if (audio.byteLength > MAX_BYTES_EN_LINEA) {
-    throw new ErrorGemini("la parte pesa mas de 19 MB", false);
+    throw new ErrorGemini("la parte pesa mas de 14 MB", false);
   }
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": clave },
-      body: JSON.stringify(cuerpoPedido(audio, mime, parte, minutos, modelo)),
-      signal: AbortSignal.timeout(110_000),
-    },
-  );
-  if (!resp.ok) {
-    const detalle = (await resp.text()).slice(0, 300);
-    // 429 = cuota del plan gratis; 5xx = Google con problemas: se reintenta.
-    throw new ErrorGemini(`Gemini ${resp.status}: ${detalle}`, resp.status === 429 || resp.status >= 500);
+  const datos = encodeBase64(audio);
+  const mime = mimeParaGemini(mimeOriginal);
+
+  try {
+    return await conRespaldo(MODELOS_TRANSCRIPCION, async (modelo) => {
+      const [conTiempos, conVocabulario] = await Promise.all([
+        pedir(clave, pedidoTranscripcion(datos, mime, modelo, null)),
+        vocabulario.length
+          ? pedir(clave, pedidoTranscripcion(datos, mime, modelo, vocabulario)).catch(() => null)
+          : null,
+      ]);
+      if (conTiempos.palabras.length === 0) {
+        return { tramos: segmentosDeTexto(conTiempos.texto), origen: modelo };
+      }
+      const palabras = conVocabulario
+        ? alinear(conTiempos.palabras, conVocabulario.texto)
+        : conTiempos.palabras;
+      return {
+        tramos: segmentosDePalabras(palabras),
+        origen: conVocabulario ? `${modelo}+vocabulario` : modelo,
+      };
+    });
+  } catch (e) {
+    // Una clave rechazada o un audio invalido no se arreglan con otro modelo.
+    if (!(e instanceof ErrorGemini) || !(e.probarOtro || e.reintentable)) throw e;
+    const { texto } = await pedir(clave, {
+      model: MODELO_AUDIO_RESPALDO,
+      input: [{ type: "audio", data: datos, mime_type: mime }, {
+        type: "text",
+        text: INSTRUCCIONES_RESPALDO,
+      }],
+    });
+    return { tramos: segmentosDeTexto(texto), origen: MODELO_AUDIO_RESPALDO };
   }
-  return leerRespuesta(await resp.json());
 }
 
-// ------------------------------------------------------------------ union
+// ------------------------------------------------------------------ JSON con esquema
 
-function mmss(total: number): string {
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = Math.floor(total % 60);
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${dos(m)}:${dos(s)}` : `${dos(m)}:${dos(s)}`;
-}
-
-/** Pasa las marcas [mm:ss] de una parte a tiempo de la grabacion completa. */
-export function ajustarMarcas(texto: string, desfaseSegundos: number): string {
-  return texto.replace(/\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]/g, (_m, h, m, s) => {
-    const seg = Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s);
-    return `[${mmss(seg + desfaseSegundos)}]`;
+/** Pide una respuesta en JSON que cumple `esquema`. */
+export function pedirJson<T>(
+  clave: string,
+  instrucciones: string,
+  texto: string,
+  esquema: Record<string, unknown>,
+  modelos: string[] = MODELOS_ANALISIS,
+): Promise<T> {
+  return conRespaldo(modelos, async (modelo) => {
+    const r = await pedir(clave, {
+      model: modelo,
+      system_instruction: instrucciones,
+      input: texto,
+      response_format: { type: "text", mime_type: "application/json", schema: esquema },
+    });
+    try {
+      return JSON.parse(r.texto) as T;
+    } catch {
+      throw new ErrorGemini("Gemini devolvio un JSON invalido", true, true);
+    }
   });
-}
-
-/** Junta las partes en orden en una sola transcripcion. */
-export function unirPartes(partes: { idx: number; duration_s: number; transcript: string | null }[]): string {
-  const ordenadas = [...partes].sort((a, b) => a.idx - b.idx);
-  let desfase = 0;
-  const bloques: string[] = [];
-  for (const p of ordenadas) {
-    bloques.push(ajustarMarcas((p.transcript ?? "").trim(), Math.round(desfase)));
-    desfase += Number(p.duration_s);
-  }
-  return bloques.filter(Boolean).join("\n\n");
 }

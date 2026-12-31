@@ -32,11 +32,13 @@ export function FilaTarea({
             </span>
           ) : null}
           <span className="text-sm font-medium text-texto [overflow-wrap:anywhere]">
-            {tarea.name || "Sin titulo"}
+            {tarea.name || "Sin título"}
           </span>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          {tarea.canvas_due_at ? (
+          {tarea.entregada ? (
+            <span className="rounded-full bg-exito-suave px-2 py-0.5 text-xs font-semibold text-exito">Entregada</span>
+          ) : tarea.canvas_due_at ? (
             <>
               <span
                 className={

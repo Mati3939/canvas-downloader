@@ -170,6 +170,7 @@ export type TareaCanvas = {
   unlock_at?: string | null;
   created_at?: string;
   html_url?: string;
+  submission?: { workflow_state?: string; submitted_at?: string | null; excused?: boolean | null } | null;
 };
 
 export type ItemCanvas = {
@@ -229,6 +230,14 @@ export function filaAnuncio(t: TopicoCanvas, cid: number) {
   };
 }
 
+/** Ya no hay nada que entregar: se envio, tiene nota o se eximio. */
+export function estaEntregada(t: TareaCanvas): boolean {
+  const s = t.submission;
+  if (!s) return false;
+  return Boolean(s.submitted_at) || s.excused === true ||
+    ["submitted", "graded", "pending_review"].includes(s.workflow_state ?? "");
+}
+
 export function filaTarea(t: TareaCanvas, cid: number, base: string) {
   return {
     canvas_id: t.id,
@@ -239,6 +248,7 @@ export function filaTarea(t: TareaCanvas, cid: number, base: string) {
     unlock_at: t.unlock_at ?? null,
     canvas_created_at: t.created_at ?? new Date(0).toISOString(),
     canvas_url: t.html_url ?? `${base}/courses/${cid}/assignments/${t.id}`,
+    entregada: estaEntregada(t),
   };
 }
 
@@ -351,7 +361,7 @@ export async function snapshotCurso(api: CanvasApi, cid: number): Promise<Snapsh
     listarOVacio(() =>
       api.lista<TopicoCanvas>(`/courses/${cid}/discussion_topics`, { only_announcements: "true" })
     ),
-    listarOVacio(() => api.lista<TareaCanvas>(`/courses/${cid}/assignments`)),
+    listarOVacio(() => api.lista<TareaCanvas>(`/courses/${cid}/assignments`, { "include[]": "submission" })),
     listarOVacio(() => api.lista<ModuloCanvas>(`/courses/${cid}/modules`, { "include[]": "items" })),
     listarOVacio(() => api.lista<CarpetaCanvas>(`/courses/${cid}/folders`)),
     listarOVacio(() => api.lista<ArchivoCanvas>(`/courses/${cid}/files`)),

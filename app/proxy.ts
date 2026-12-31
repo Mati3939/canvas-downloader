@@ -1,7 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_DEMO, HAY_DEMO } from "@/lib/demo/modo";
+import { COOKIE_DESTINO } from "@/lib/redireccion";
 
-const RUTAS_PUBLICAS = ["/login", "/auth/callback", "/acerca", "/privacidad"];
+// /sin-conexion no muestra datos: es la grabadora que abre el service worker
+// cuando no hay senal. /api/mcp y su descubrimiento validan su propio token.
+const RUTAS_PUBLICAS = [
+  "/login",
+  "/auth/callback",
+  "/acerca",
+  "/privacidad",
+  "/sin-conexion",
+  "/api/mcp",
+  "/.well-known/oauth-protected-resource",
+  ...(HAY_DEMO ? ["/demo"] : []),
+];
 
 function esRutaPublica(pathname: string) {
   return RUTAS_PUBLICAS.some(
@@ -15,6 +28,12 @@ function esRutaPublica(pathname: string) {
  * refrescar la sesion en cada peticion.
  */
 export async function proxy(request: NextRequest) {
+  // La vista de ejemplo no usa Supabase (ver lib/demo): no hay sesion que
+  // revisar. En produccion HAY_DEMO es siempre false.
+  if (HAY_DEMO && (request.cookies.has(COOKIE_DEMO) || request.nextUrl.pathname === "/demo")) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -44,9 +63,24 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
 
   if (!data?.claims && !esRutaPublica(request.nextUrl.pathname)) {
+    const destino = request.nextUrl.pathname + request.nextUrl.search;
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    return NextResponse.redirect(url);
+    url.search = "";
+    const respuesta = NextResponse.redirect(url);
+    // Se vuelve a donde iba (por ejemplo, a aprobar la conexion con Claude)
+    // con una cookie y no con ?next=, porque Supabase compara la direccion de
+    // vuelta completa contra su lista de permitidas.
+    if (destino !== "/") {
+      respuesta.cookies.set(COOKIE_DESTINO, destino, {
+        httpOnly: true,
+        secure: url.protocol === "https:",
+        sameSite: "lax",
+        maxAge: 600,
+        path: "/",
+      });
+    }
+    return respuesta;
   }
 
   return supabaseResponse;

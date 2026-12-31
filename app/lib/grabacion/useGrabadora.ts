@@ -5,7 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /** Cada parte dura 10 minutos: se transcribe sola y, si algo falla, se
  * pierde o reintenta solo ese tramo. */
 export const SEGUNDOS_POR_PARTE = 600;
-const BITS_POR_SEGUNDO = 64_000;
+/** 32 kbps alcanza de sobra para una voz y ocupa la mitad que 64: el plan
+ * gratis de Supabase guarda 1 GB, unas 70 horas de clases. */
+const BITS_POR_SEGUNDO = 32_000;
 /** Cuantas barras de nivel guarda la onda que se dibuja. */
 export const BARRAS_ONDA = 36;
 const ONDA_VACIA = Array<number>(BARRAS_ONDA).fill(0);

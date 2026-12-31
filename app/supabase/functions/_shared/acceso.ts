@@ -29,7 +29,26 @@ function igualesEnTiempoConstante(a: string, b: string): boolean {
   return dif === 0;
 }
 
-export async function autorizar(req: Request, admin: SupabaseClient): Promise<Llamador | null> {
+/** Lee un dato del JWT sin verificarlo. Solo para datos que se usan despues
+ * de que `getUser` lo valido. */
+export function datoDelJwt(jwt: string, dato: string): unknown {
+  try {
+    const cuerpo = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(cuerpo + "=".repeat((4 - (cuerpo.length % 4)) % 4)))[dato];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Una app conectada por OAuth (Claude) trae `client_id` en su token. Solo
+ * entra a las funciones que lo permiten con `appsConectadas`.
+ */
+export async function autorizar(
+  req: Request,
+  admin: SupabaseClient,
+  { appsConectadas = false }: { appsConectadas?: boolean } = {},
+): Promise<Llamador | null> {
   const delCron = req.headers.get("x-cron-secret");
   if (delCron) {
     // El secreto vive en Vault (lo usa pg_cron); como respaldo, el secreto
@@ -45,6 +64,7 @@ export async function autorizar(req: Request, admin: SupabaseClient): Promise<Ll
   if (!jwt) return null;
   const { data, error } = await admin.auth.getUser(jwt);
   if (error || !data.user) return null;
+  if (!appsConectadas && datoDelJwt(jwt, "client_id")) return null;
   return { tipo: "usuario", userId: data.user.id };
 }
 

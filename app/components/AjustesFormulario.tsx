@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { AjustesClaude } from "@/components/AjustesClaude";
 import { AjustesAvisos, type PreferenciasAvisos } from "@/components/AjustesAvisos";
 import { Grupo, Interruptor } from "@/components/GrupoAjustes";
 import { IconoCheck, IconoChevron, IconoRefrescar } from "@/components/Iconos";
 import { tiempoRelativo } from "@/lib/fechas";
+import { olvidarSinConexion } from "@/lib/sinConexion";
 import { anfitrion, diasHasta, estadoConexion, type ConfigSync, type EstadoConexion } from "@/lib/sincronizacion";
 import { createClient } from "@/lib/supabase/client";
 import type { CorridaTrabajador } from "@/lib/tipos";
@@ -166,6 +168,7 @@ export function AjustesFormulario({
 
   async function salir() {
     await createClient().auth.signOut();
+    olvidarSinConexion();
     router.replace("/login");
   }
 
@@ -205,7 +208,7 @@ export function AjustesFormulario({
   if (faltaMigracion) {
     return (
       <p className="rounded-[20px] bg-aviso-suave p-4 text-[15px] text-aviso">
-        Falta aplicar las migraciones nuevas de Supabase (0003 y 0004) para guardar ajustes.
+        Falta aplicar las migraciones nuevas de Supabase  para guardar ajustes.
       </p>
     );
   }
@@ -342,6 +345,8 @@ export function AjustesFormulario({
           </>
         )}
       </Grupo>
+
+      <AjustesClaude />
 
       <AjustesAvisos preferencias={preferenciasAvisos} />
 

@@ -1,23 +1,18 @@
 import Link from "next/link";
+import { FilaClase } from "@/components/FilaClase";
 import { Encabezado } from "@/components/Encabezado";
-import { IconoChevron, IconoMicrofono } from "@/components/Iconos";
+import { IconoMicrofono } from "@/components/Iconos";
 import { MensajeError } from "@/components/MensajeError";
-import { PastillaEstado } from "@/components/PastillaEstado";
 import { RefrescoAutomatico } from "@/components/RefrescoAutomatico";
+import { SegmentosEnlace } from "@/components/Segmentos";
 import { colorRamo } from "@/lib/colores";
-import { fechaEntrega } from "@/lib/fechas";
 import {
   COLUMNAS_GRABACION_LISTA,
   estadoVisible,
-  minutosGrabados,
-  textoDuracion,
-  type Grabacion,
-  type ParteResumen,
+  type FilaGrabacion,
 } from "@/lib/grabaciones";
 import { createClient } from "@/lib/supabase/server";
 import type { Curso } from "@/lib/tipos";
-
-type Fila = Grabacion & { recording_parts: ParteResumen[] };
 
 export default async function PaginaGrabaciones() {
   const supabase = await createClient();
@@ -34,7 +29,7 @@ export default async function PaginaGrabaciones() {
     return <MensajeError mensaje="No se pudieron cargar tus clases grabadas." />;
   }
 
-  const filas = (grabRes.data ?? []) as unknown as Fila[];
+  const filas = (grabRes.data ?? []) as unknown as FilaGrabacion[];
   const cursos = new Map(
     ((cursosRes.data ?? []) as Pick<Curso, "canvas_id" | "name" | "position">[]).map((c) => [c.canvas_id, c]),
   );
@@ -56,6 +51,13 @@ export default async function PaginaGrabaciones() {
           </Link>
         </div>
 
+        <SegmentosEnlace
+          opciones={[
+            { href: "/grabaciones", etiqueta: "Clases", activa: true },
+            { href: "/guias", etiqueta: "Guías", activa: false },
+          ]}
+        />
+
         {filas.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-[28px] bg-superficie px-6 py-12 text-center shadow-tarjeta">
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-rojo-suave text-rojo">
@@ -63,39 +65,15 @@ export default async function PaginaGrabaciones() {
             </span>
             <p className="text-[17px] font-semibold text-texto">Todavía no grabas clases</p>
             <p className="max-w-xs text-[15px] text-texto-2">
-              Cuando estés en clase, abre el inicio y toca “Grabar esta clase”. La transcripción
-              aparece aquí.
+              Cuando estés en clase, abre el inicio y toca “Grabar esta clase”. Aquí aparece
+              escrita, con lo importante y las fechas que se dijeron.
             </p>
           </div>
         ) : (
           <ul className="divide-y divide-borde/80 overflow-hidden rounded-[20px] bg-superficie shadow-tarjeta">
             {filas.map((g) => {
               const curso = g.course_id ? cursos.get(g.course_id) : undefined;
-              const estado = estadoVisible(g, g.recording_parts);
-              const minutos = minutosGrabados(g.recording_parts);
-              return (
-                <li key={g.id}>
-                  <Link
-                    href={`/grabaciones/${g.id}`}
-                    className="presionable flex items-center gap-3 px-4 py-3.5 hover:bg-superficie-2/60"
-                  >
-                    <span
-                      aria-hidden
-                      className="h-9 w-1 shrink-0 rounded-full"
-                      style={{ backgroundColor: curso ? colorRamo(curso) : "var(--texto-3)" }}
-                    />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-[16px] font-medium text-texto">{g.title}</span>
-                      <span className="truncate text-[13px] text-texto-2 capitalize">
-                        {fechaEntrega(g.started_at)}
-                        {minutos > 0 ? ` · ${textoDuracion(minutos)}` : ""}
-                      </span>
-                    </span>
-                    <PastillaEstado estado={estado} />
-                    <IconoChevron className="h-4 w-4 shrink-0 text-texto-3" />
-                  </Link>
-                </li>
-              );
+              return <FilaClase key={g.id} clase={g} color={curso ? colorRamo(curso) : undefined} />;
             })}
           </ul>
         )}

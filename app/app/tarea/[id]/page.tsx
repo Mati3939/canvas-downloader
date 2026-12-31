@@ -9,7 +9,7 @@ import { fechaLarga, tiempoRelativo } from "@/lib/fechas";
 import { createClient } from "@/lib/supabase/server";
 import type { Tarea } from "@/lib/tipos";
 
-const MENSAJE_ERROR = "No se pudo cargar la tarea. Intenta de nuevo mas tarde.";
+const MENSAJE_ERROR = "No se pudo cargar la tarea. Intenta de nuevo más tarde.";
 
 export default async function PaginaTarea({
   params,
@@ -94,7 +94,7 @@ export default async function PaginaTarea({
             Tarea
           </span>
           <h1 className="text-xl font-semibold text-texto [overflow-wrap:anywhere]">
-            {tarea.name || "Sin titulo"}
+            {tarea.name || "Sin título"}
           </h1>
           <p className="text-sm text-texto">
             {tarea.canvas_due_at ? (

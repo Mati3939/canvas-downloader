@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cuando, elegirAvisos, esDeNoche, type Preferencias } from "./avisos.ts";
+import { cuando, elegirAvisos, esDeNoche, mensajePush, type Preferencias } from "./avisos.ts";
 
 const todo: Preferencias = { clases: true, anuncios: true, entregas: true };
 const ramos = new Map([[1, "Cálculo Multivariable"]]);
@@ -122,4 +122,39 @@ Deno.test("respeta las preferencias", () => {
     ahora,
   );
   assert.equal(r.length, 0);
+});
+
+Deno.test("una fecha que se dijo en clase se avisa el dia antes y abre el minuto", () => {
+  const fecha = {
+    recording_id: "r",
+    n: 2,
+    course_id: 1,
+    titulo: "Control 2",
+    fecha: "2026-12-18",
+    inicio_s: 754.6,
+  };
+  const r = avisos({
+    fechasDichas: [fecha, { ...fecha, n: 3, fecha: "2026-12-19" }, { ...fecha, n: 4, course_id: 99 }],
+  });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].titulo, "Mañana: Control 2");
+  assert.equal(r[0].url, "/grabaciones/r?t=754");
+  assert.equal(avisos({ fechasDichas: [fecha] }, new Date("2026-12-18T02:30:00Z")).length, 0, "de noche no");
+});
+
+Deno.test("avisa la guia recien guardada, no las de antes", () => {
+  const r = avisos({
+    guias: [
+      { id: "a", title: "Gradiente", created_at: "2026-12-17T12:59:00Z" },
+      { id: "b", title: "Vieja", created_at: "2026-12-15T12:59:00Z" },
+    ],
+  });
+  assert.deepEqual(r.map((a) => a.url), ["/guias/a"]);
+});
+
+Deno.test("el mensaje push es declarativo: lo entiende el sistema sin service worker", () => {
+  const m = mensajePush({ clave: "k", titulo: "T", cuerpo: "C", url: "/tarea/1" }, "https://app.test");
+  assert.equal(m.web_push, 8030);
+  assert.equal(m.notification.title, "T");
+  assert.equal(m.notification.navigate, "https://app.test/tarea/1");
 });

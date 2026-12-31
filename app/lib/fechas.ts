@@ -42,6 +42,7 @@ export function fechaHoraSantiago(fecha: string | Date): string {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(fecha));
 }
 
@@ -64,6 +65,7 @@ export function fechaEntrega(fecha: string | Date): string {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(fecha));
 }
 
@@ -79,5 +81,11 @@ export function fechaLarga(fecha: string | Date): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(fecha));
+}
+
+/** "21 de enero", en America/Santiago. */
+export function fechaCorta(fecha: string | Date): string {
+  return new Intl.DateTimeFormat("es-CL", { timeZone: ZONA, day: "numeric", month: "long" }).format(new Date(fecha));
 }

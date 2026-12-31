@@ -4,8 +4,10 @@ import { Encabezado } from "@/components/Encabezado";
 import { EstadoTrabajador } from "@/components/EstadoTrabajador";
 import { MensajeError } from "@/components/MensajeError";
 import { FilaEvento } from "@/components/FilaEvento";
+import { FilaDicha, type FechaDicha } from "@/components/FilaDicha";
 import { FilaTarea } from "@/components/FilaTarea";
 import { Novedad } from "@/components/Novedad";
+import { PrepararSinConexion } from "@/components/PrepararSinConexion";
 import { TarjetaClaseAhora } from "@/components/TarjetaClaseAhora";
 import { TarjetaRamo } from "@/components/TarjetaRamo";
 import { momentoClase } from "@/lib/clases";
@@ -23,6 +25,7 @@ import {
   COLUMNAS_EVENTO,
   nombreDia,
   ramoDeEvento,
+  sumarDias,
   type EventoResumen,
 } from "@/lib/horario";
 import {
@@ -41,7 +44,7 @@ import type { Archivo, CorridaTrabajador, Curso } from "@/lib/tipos";
 const DIAS_LO_NUEVO = 14;
 const DIAS_ENTREGAS = 14;
 const MENSAJE_ERROR =
-  "No se pudo cargar la informacion de tus ramos. Intenta de nuevo mas tarde.";
+  "No se pudo cargar la información de tus ramos. Intenta de nuevo más tarde.";
 
 export default async function Home() {
   const supabase = await createClient();
@@ -57,6 +60,8 @@ export default async function Home() {
     entregasRes,
     eventosRes,
     configRes,
+    dichasRes,
+    claimsRes,
   ] = await Promise.all([
     supabase
       .from("courses")
@@ -100,6 +105,13 @@ export default async function Home() {
       .from("sync_config")
       .select(COLUMNAS_CONFIG_SYNC)
       .maybeSingle(),
+    supabase
+      .from("class_moments")
+      .select("recording_id, n, course_id, titulo, fecha, inicio_s")
+      .eq("tipo", "fecha")
+      .gte("fecha", claveDia(ahora))
+      .lte("fecha", sumarDias(claveDia(ahora), DIAS_ENTREGAS)),
+    supabase.auth.getClaims(),
   ]);
 
   const error =
@@ -158,6 +170,8 @@ export default async function Home() {
     const curso = ramoDeEvento(titulo, cursos);
     return curso ? colorRamo(curso) : undefined;
   };
+  // Fechas que se dijeron en clase. Sin la migracion 0006 no hay tabla.
+  const dichas = (dichasRes.error ? [] : (dichasRes.data ?? [])) as FechaDicha[];
   const pendientes = [
     ...entregas.map((t) => ({
       clave: `t-${t.canvas_id}`,
@@ -185,11 +199,39 @@ export default async function Home() {
         />
       ),
     })),
+    ...dichas.map((d) => ({
+      clave: `d-${d.recording_id}-${d.n}`,
+      // Sin hora: va al final de su dia.
+      fecha: `${d.fecha}T23:59:59-03:00`,
+      nodo: (
+        <FilaDicha
+          key={`d-${d.recording_id}-${d.n}`}
+          dicha={d}
+          nombreRamo={d.course_id ? nombrePorCurso.get(d.course_id) : undefined}
+          colorRamo={d.course_id ? colorPorCurso.get(d.course_id) : undefined}
+        />
+      ),
+    })),
   ].sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+
+  const userId = claimsRes.data?.claims.sub;
+  const paraSinConexion = userId
+    ? {
+        userId,
+        clases: eventos
+          .filter((e) => e.kind === "clase" && !e.all_day)
+          .slice(0, 60)
+          .map((e) => {
+            const c = ramoDeEvento(e.title, cursos);
+            return { ...e, course_id: c?.canvas_id ?? null, ramo: c?.name ?? null, color: c ? colorRamo(c) : null };
+          }),
+      }
+    : null;
 
   return (
     <>
       <Encabezado />
+      {paraSinConexion ? <PrepararSinConexion guardado={paraSinConexion} /> : null}
       <main className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col gap-8 px-4 py-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-10 lg:px-8 lg:py-10 2xl:grid-cols-[minmax(0,1fr)_400px] 2xl:px-12">
         <div className="contents lg:flex lg:flex-col lg:gap-8 2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-x-8 2xl:gap-y-8">
           <div className="order-0 flex flex-col gap-3 2xl:col-span-2 2xl:max-w-3xl">
@@ -237,12 +279,12 @@ export default async function Home() {
 
           <section className="order-2 flex flex-col gap-3">
             <h2 className="text-[20px] font-bold tracking-tight text-texto">
-              Proximas entregas y evaluaciones
+              Próximas entregas y evaluaciones
             </h2>
             {pendientes.length === 0 ? (
               <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
-                No hay entregas con fecha ni evaluaciones en los proximos{" "}
-                {DIAS_ENTREGAS} dias.
+                No hay entregas con fecha ni evaluaciones en los próximos{" "}
+                {DIAS_ENTREGAS} días.
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -255,7 +297,7 @@ export default async function Home() {
             <h2 className="text-[20px] font-bold tracking-tight text-texto">Lo nuevo</h2>
             {novedades.length === 0 ? (
               <p className="rounded-2xl bg-superficie/60 px-4 py-3.5 text-sm text-texto-2">
-                No hay nada nuevo en los ultimos {DIAS_LO_NUEVO} dias.
+                No hay nada nuevo en los últimos {DIAS_LO_NUEVO} días.
               </p>
             ) : (
               <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2 2xl:grid-cols-3">
@@ -276,7 +318,7 @@ export default async function Home() {
           <h2 className="text-[20px] font-bold tracking-tight text-texto">Tus ramos</h2>
           {cursos.length === 0 ? (
             <p className="text-sm text-texto-2">
-              Todavia no hay ramos sincronizados.
+              Todavía no hay ramos sincronizados.
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">

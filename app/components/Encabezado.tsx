@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PESTANAS, pestanaActiva } from "@/components/BarraPestanas";
+import { IconoBuscar } from "@/components/Iconos";
 
 /**
  * Barra superior translucida comun a las paginas con sesion. En el
@@ -24,6 +25,7 @@ export function Encabezado() {
           />
           Better Canvas
         </Link>
+        <div className="flex items-center gap-1">
         <nav className="hidden items-center gap-1 text-sm md:flex">
           {PESTANAS.map(({ href, etiqueta }) => {
             const activa = pestanaActiva(pathname, href);
@@ -43,6 +45,17 @@ export function Encabezado() {
             );
           })}
         </nav>
+        <Link
+          href="/buscar"
+          aria-label="Buscar"
+          aria-current={pathname === "/buscar" ? "page" : undefined}
+          className={`presionable -mr-2 flex h-11 w-11 items-center justify-center rounded-full ${
+            pathname === "/buscar" ? "text-acento" : "text-texto-2 hover:text-texto"
+          }`}
+        >
+          <IconoBuscar className="h-[22px] w-[22px]" />
+        </Link>
+        </div>
       </div>
     </header>
   );

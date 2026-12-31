@@ -18,7 +18,7 @@ export function EstadoTrabajador({
   if (!corrida || !corrida.finished_at) {
     return (
       <p className="text-xs text-texto-2">
-        Todavia no hay una sincronizacion registrada.
+        Todavía no hay una sincronización registrada.
       </p>
     );
   }

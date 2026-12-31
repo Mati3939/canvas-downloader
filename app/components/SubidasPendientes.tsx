@@ -7,7 +7,7 @@ import { grabacionesLocales, partesLocales } from "@/lib/grabacion/almacen";
 import { subirPendientes } from "@/lib/grabacion/subidas";
 import { createClient } from "@/lib/supabase/client";
 
-const RUTAS_PUBLICAS = ["/login", "/auth", "/acerca", "/privacidad"];
+const RUTAS_PUBLICAS = ["/login", "/auth", "/acerca", "/privacidad", "/sin-conexion", "/oauth"];
 
 /**
  * Sube en segundo plano las partes de grabaciones que quedaron guardadas en

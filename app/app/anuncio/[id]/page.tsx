@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Anuncio } from "@/lib/tipos";
 
 const MENSAJE_ERROR =
-  "No se pudo cargar el anuncio. Intenta de nuevo mas tarde.";
+  "No se pudo cargar el anuncio. Intenta de nuevo más tarde.";
 
 export default async function PaginaAnuncio({
   params,
@@ -90,7 +90,7 @@ export default async function PaginaAnuncio({
             Anuncio
           </span>
           <h1 className="text-xl font-semibold text-texto [overflow-wrap:anywhere]">
-            {anuncio.title || "Sin titulo"}
+            {anuncio.title || "Sin título"}
           </h1>
           <p className="text-xs text-texto-2">
             {fechaLarga(anuncio.posted_at)}
