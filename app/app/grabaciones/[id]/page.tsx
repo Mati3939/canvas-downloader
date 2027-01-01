@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BotonCopiar, BotonReintentar, BotonTerminar } from "@/components/AccionesGrabacion";
+import { BotonReintentar, BotonTerminar } from "@/components/AccionesGrabacion";
+import { AjustesClase } from "@/components/AjustesClase";
+import { ClaseGrabada } from "@/components/ClaseGrabada";
 import { Encabezado } from "@/components/Encabezado";
 import { IconoAtras } from "@/components/Iconos";
 import { MensajeError } from "@/components/MensajeError";
@@ -8,39 +10,45 @@ import { PastillaEstado } from "@/components/PastillaEstado";
 import { RefrescoAutomatico } from "@/components/RefrescoAutomatico";
 import { fechaLarga } from "@/lib/fechas";
 import {
+  borradoDeAudio,
   estadoVisible,
   minutosGrabados,
   textoDuracion,
+  tramosDeTexto,
   type Grabacion,
+  type Momento,
   type ParteResumen,
+  type Tramo,
 } from "@/lib/grabaciones";
 import { createClient } from "@/lib/supabase/server";
 
-type Fila = Grabacion & { recording_parts: ParteResumen[] };
+type Fila = Grabacion & { recording_parts: (ParteResumen & { storage_path: string })[] };
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** Parrafos de la transcripcion, separando la marca [mm:ss] del texto. */
-function parrafos(texto: string) {
-  return texto
-    .split(/\n{2,}|\n(?=\[\d)/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => {
-      const m = p.match(/^\[((?:\d+:)?\d{1,2}:\d{2})\]\s*/);
-      return m ? { marca: m[1], texto: p.slice(m[0].length) } : { marca: null, texto: p };
-    });
-}
-
-export default async function PaginaGrabacion({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function PaginaGrabacion({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
+  const [{ id }, { t }] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("recordings")
-    .select("*, recording_parts(idx, status, duration_s, attempts, last_error)")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data, error }, tramosRes, momentosRes] = await Promise.all([
+    supabase
+      .from("recordings")
+      .select("*, recording_parts(idx, status, duration_s, attempts, last_error, storage_path)")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase.from("transcript_segments").select("inicio_s, hablante, texto").eq("recording_id", id).order("n"),
+    supabase
+      .from("class_moments")
+      .select("tipo, titulo, cita, inicio_s, fecha")
+      .eq("recording_id", id)
+      .order("n"),
+  ]);
   if (error) {
     console.error("Error de Supabase cargando la grabacion:", error.message);
     return <MensajeError mensaje="No se pudo cargar esta clase." />;
@@ -61,12 +69,24 @@ export default async function PaginaGrabacion({ params }: { params: Promise<{ id
   const estado = estadoVisible(g, partes);
   const minutos = minutosGrabados(partes);
   const fallidas = partes.filter((p) => p.status === "error");
+  // Los numeros `numeric` de Postgres pueden llegar como texto.
+  const conNumero = <T extends { inicio_s: number }>(f: T): T => ({ ...f, inicio_s: Number(f.inicio_s) });
+  const guardados = ((tramosRes.data ?? []) as Tramo[]).map(conNumero);
+  const tramos = guardados.length ? guardados : tramosDeTexto(g.transcript ?? "");
+  const momentos = ((momentosRes.data ?? []) as Momento[]).map(conNumero);
+  const resumiendo =
+    g.status === "transcrita" && (g.analisis_estado === "pendiente" || g.analisis_estado === "procesando");
+  const segundo = Number(t);
 
   return (
     <>
       <Encabezado />
-      <RefrescoAutomatico activo={estado.enProceso} />
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-4 lg:py-8">
+      <RefrescoAutomatico activo={estado.enProceso || resumiendo} />
+      <main
+        className={`mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-4 lg:py-8 ${
+          tramos.length > 0 && !g.audio_borrado_at ? "pb-32 lg:pb-36" : ""
+        }`}
+      >
         <Link href="/grabaciones" className="presionable -ml-1 flex w-max items-center gap-0.5 text-[17px] text-acento">
           <IconoAtras className="h-5 w-5" />
           Clases
@@ -75,12 +95,22 @@ export default async function PaginaGrabacion({ params }: { params: Promise<{ id
         <header className="flex flex-col gap-2">
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance text-texto [overflow-wrap:anywhere]">{g.title}</h1>
-            <span className="pt-1.5">
-              <PastillaEstado estado={estado} />
-            </span>
+            {g.status !== "transcrita" ? (
+              <span className="pt-1.5">
+                <PastillaEstado estado={estado} />
+              </span>
+            ) : resumiendo ? (
+              <span className="pt-1.5">
+                <PastillaEstado estado={{ texto: "Resumiendo", tono: "acento", enProceso: true }} />
+              </span>
+            ) : null}
           </div>
           <p className="text-[15px] text-texto-2 first-letter:uppercase">
-            {[nombreRamo, fechaLarga(g.started_at), minutos > 0 ? textoDuracion(minutos) : null]
+            {[
+              nombreRamo !== g.title ? nombreRamo : null,
+              fechaLarga(g.started_at),
+              minutos > 0 ? textoDuracion(minutos) : null,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -132,23 +162,30 @@ export default async function PaginaGrabacion({ params }: { params: Promise<{ id
           </section>
         ) : null}
 
-        {g.transcript ? (
-          <section className="flex flex-col gap-3 rounded-[20px] bg-superficie p-5 shadow-tarjeta">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[20px] font-bold tracking-tight text-texto">Transcripción</h2>
-              <BotonCopiar texto={g.transcript} />
-            </div>
-            <div className="flex flex-col gap-3 text-[16px] leading-relaxed text-texto">
-              {parrafos(g.transcript).map((p, i) => (
-                <p key={i}>
-                  {p.marca ? (
-                    <span className="mr-2 font-mono text-[12px] text-texto-3 tabular-nums">{p.marca}</span>
-                  ) : null}
-                  {p.texto}
-                </p>
-              ))}
-            </div>
-          </section>
+        {tramos.length > 0 ? (
+          <ClaseGrabada
+            titulo={g.title}
+            resumen={g.summary_md}
+            momentos={momentos}
+            tramos={tramos}
+            partes={
+              g.audio_borrado_at
+                ? []
+                : partes.map((p) => ({ ruta: p.storage_path, duracion: Number(p.duration_s) }))
+            }
+            texto={g.transcript ?? ""}
+            inicial={t && Number.isFinite(segundo) && segundo >= 0 ? segundo : null}
+          />
+        ) : null}
+
+        {g.status !== "grabando" ? (
+          <AjustesClase
+            id={g.id}
+            conservar={g.conservar_audio === true}
+            seBorra={borradoDeAudio(g)?.toISOString() ?? null}
+            audioBorrado={Boolean(g.audio_borrado_at)}
+            rutas={partes.map((p) => p.storage_path)}
+          />
         ) : null}
       </main>
     </>

@@ -4,10 +4,13 @@ import type { Tarea } from "./tipos";
 export type TareaResumen = Pick<
   Tarea,
   "canvas_id" | "course_id" | "name" | "canvas_due_at" | "canvas_url"
->;
+> & {
+  /** Migracion 0006: ya se entrego en Canvas. */
+  entregada?: boolean;
+};
 
 export const COLUMNAS_TAREA_RESUMEN =
-  "canvas_id, course_id, name, canvas_due_at, canvas_url";
+  "canvas_id, course_id, name, canvas_due_at, canvas_url, entregada";
 
 export type TareasOrdenadas<T> = { proximas: T[]; sinFecha: T[]; pasadas: T[] };
 
@@ -34,7 +37,7 @@ export function ordenarTareas<
 }
 
 /**
- * Tareas con entrega entre ahora y `dias` dias mas, solo de los ramos
+ * Tareas por entregar entre ahora y `dias` dias mas, solo de los ramos
  * indicados (los ramos donde se es alumno), de la mas cercana a la mas
  * lejana.
  */
@@ -47,7 +50,7 @@ export function proximasEntregas<T extends TareaResumen>(
   const hasta = ahora.getTime() + dias * MS_POR_DIA;
   return tareas
     .filter((t) => {
-      if (!t.canvas_due_at || !cursosAlumno.has(t.course_id)) return false;
+      if (t.entregada || !t.canvas_due_at || !cursosAlumno.has(t.course_id)) return false;
       const ms = new Date(t.canvas_due_at).getTime();
       return ms >= ahora.getTime() && ms <= hasta;
     })

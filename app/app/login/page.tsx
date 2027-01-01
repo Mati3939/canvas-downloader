@@ -29,7 +29,7 @@ export default function LoginPage() {
       <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-semibold text-texto">Better Canvas</h1>
         <p className="max-w-xs text-sm text-texto-2">
-          Inicia sesion con tu cuenta de Google para ver tus ramos.
+          Inicia sesión con tu cuenta de Google para ver tus ramos.
         </p>
       </div>
 

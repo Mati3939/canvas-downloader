@@ -208,3 +208,160 @@ body {
   border-left: 3px solid rgb(128 128 128 / 0.4);
   padding-left: 0.75rem;
 }
+
+/* Barra de avance del audio, delgada y con el tramo escuchado en azul. */
+.deslizador {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.deslizador::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--acento) var(--avance, 0%), var(--borde-fuerte) var(--avance, 0%));
+}
+.deslizador::-moz-range-track {
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--acento) var(--avance, 0%), var(--borde-fuerte) var(--avance, 0%));
+}
+.deslizador::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.3);
+}
+.deslizador::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.3);
+}
+
+/* Guias de estudio (Markdown). */
+.guia {
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.guia h1,
+.guia h2,
+.guia h3,
+.guia h4 {
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.guia h1 {
+  font-size: 1.5rem;
+  margin: 2rem 0 0.75rem;
+}
+.guia h2 {
+  font-size: 1.3rem;
+  margin: 2rem 0 0.6rem;
+}
+.guia h3,
+.guia h4 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+.guia > :first-child {
+  margin-top: 0;
+}
+.guia p,
+.guia ul,
+.guia ol,
+.guia blockquote,
+.guia pre {
+  margin: 0 0 0.9rem;
+}
+.guia ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+}
+.guia ol {
+  list-style: decimal;
+  padding-left: 1.4rem;
+}
+.guia li {
+  margin-bottom: 0.35rem;
+}
+.guia li > p {
+  margin-bottom: 0.35rem;
+}
+.guia li::marker {
+  color: var(--texto-2);
+}
+.guia a {
+  color: var(--acento);
+}
+.guia blockquote {
+  border-radius: 14px;
+  background: var(--acento-suave);
+  padding: 0.8rem 1rem;
+}
+.guia blockquote > :last-child {
+  margin-bottom: 0;
+}
+.guia code {
+  border-radius: 6px;
+  background: var(--superficie-2);
+  padding: 0.1em 0.35em;
+  font-family: ui-monospace, var(--font-mono), monospace;
+  font-size: 0.88em;
+}
+.guia pre {
+  overflow-x: auto;
+  border-radius: 14px;
+  background: var(--superficie-2);
+  padding: 0.9rem 1rem;
+}
+.guia pre code {
+  background: none;
+  padding: 0;
+}
+.guia table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 0.9rem;
+  font-size: 0.94em;
+}
+.guia th,
+.guia td {
+  border-bottom: 1px solid var(--borde);
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.guia hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--borde);
+}
+.guia .formula {
+  margin: 0 0 0.9rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.3rem 0;
+}
+.guia math {
+  font-family: "STIX Two Math", "Latin Modern Math", "Cambria Math", math, serif;
+  font-size: 1.08em;
+}
+
+/* El campo de busqueda trae una cruz propia del navegador; la app usa la suya. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}

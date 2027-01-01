@@ -190,7 +190,9 @@ export function Grabadora({
                         ? "Guardando la última parte…"
                         : terminado
                           ? quedanPorSubir > 0
-                            ? `Quedan ${quedanPorSubir} ${quedanPorSubir === 1 ? "parte" : "partes"} por subir. Se suben solas cuando haya internet.`
+                            ? quedanPorSubir === 1
+                              ? "Queda 1 parte por subir. Se sube sola cuando haya internet."
+                              : `Quedan ${quedanPorSubir} partes por subir. Se suben solas cuando haya internet.`
                             : "Listo. La transcripción se hace en la nube y aparece en Clases."
                           : ""}
         </p>

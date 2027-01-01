@@ -12,19 +12,19 @@ export default function AcercaPage() {
       <p className="text-sm leading-6">
         Better Canvas es una aplicacion web personal que resume el contenido de
         los cursos de Canvas LMS: anuncios recientes con sus adjuntos, archivos
-        nuevos, tareas y la estructura de modulos de cada curso, con enlaces
+        nuevos, tareas y la estructura de módulos de cada curso, con enlaces
         directos a cada archivo en Google Drive y en Canvas.
       </p>
       <p className="text-sm leading-6">
         Se instala como app en el telefono y solo muestra datos de la cuenta con
-        la que se inicia sesion. Nunca modifica nada en Canvas.
+        la que se inicia sesión. Nunca modifica nada en Canvas.
       </p>
       <div className="flex flex-col gap-3 text-sm">
         <Link href="/login" className="font-medium text-acento underline">
           Entrar
         </Link>
         <Link href="/privacidad" className="text-acento underline">
-          Politica de privacidad
+          Política de privacidad
         </Link>
       </div>
     </main>

@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.avisos]
 verify_jwt = false
+
+[functions.material]
+verify_jwt = false

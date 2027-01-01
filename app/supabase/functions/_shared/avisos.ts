@@ -20,6 +20,17 @@ export type AnuncioNuevo = {
 };
 export type Entrega = { canvas_id: number; course_id: number; name: string; canvas_due_at: string };
 
+/** Una fecha que se dijo en clase (tabla class_moments), sin hora. */
+export type FechaDicha = {
+  recording_id: string;
+  n: number;
+  course_id: number | null;
+  titulo: string;
+  fecha: string;
+  inicio_s: number;
+};
+export type GuiaNueva = { id: string; title: string; created_at: string };
+
 export type Aviso = { clave: string; titulo: string; cuerpo: string; url: string };
 
 const MIN = 60_000;
@@ -30,6 +41,8 @@ export const CLASE_DESPUES = 10 * MIN;
 /** Anuncios vistos por primera vez hace menos de esto (cubre la noche, que
  * se salta). */
 export const ANUNCIO_VENTANA = 12 * HORA;
+/** Una guia que Claude acaba de guardar. */
+export const GUIA_VENTANA = 12 * HORA;
 /** De noche no se avisan anuncios, entregas ni pruebas: esperan a las 8. */
 export const NOCHE_DESDE = 23;
 export const NOCHE_HASTA = 8;
@@ -88,6 +101,8 @@ export function elegirAvisos(
     eventos: EventoCal[];
     anuncios: AnuncioNuevo[];
     entregas: Entrega[];
+    fechasDichas?: FechaDicha[];
+    guias?: GuiaNueva[];
     ramos: Map<number, string>;
   },
   ahora: Date,
@@ -149,7 +164,51 @@ export function elegirAvisos(
         url: "/horario",
       });
     }
+    const manana = fechaCorta.format(new Date(t + 24 * HORA));
+    for (const f of datos.fechasDichas ?? []) {
+      if (f.fecha !== manana) continue;
+      if (f.course_id !== null && !ramos.has(f.course_id)) continue;
+      avisos.push({
+        clave: `dicho:${f.recording_id}:${f.n}`,
+        titulo: `Mañana: ${f.titulo}`,
+        cuerpo: `Se dijo en clase${
+          f.course_id !== null ? ` de ${ramos.get(f.course_id)}` : ""
+        }. Toca para escucharlo.`,
+        url: `/grabaciones/${f.recording_id}?t=${Math.floor(f.inicio_s)}`,
+      });
+    }
+  }
+
+  if (!noche) {
+    for (const g of datos.guias ?? []) {
+      if (t - new Date(g.created_at).getTime() > GUIA_VENTANA) continue;
+      avisos.push({
+        clave: `guia:${g.id}`,
+        titulo: "Tu guía está lista",
+        cuerpo: g.title,
+        url: `/guias/${g.id}`,
+      });
+    }
   }
 
   return avisos;
+}
+
+/**
+ * El mensaje que viaja al dispositivo. Es un Web Push declarativo: desde
+ * iOS 18.4 el propio sistema lo muestra y abre la pagina, sin depender de
+ * que el service worker siga instalado (iOS lo borra si la app no se usa por
+ * un tiempo). Los navegadores que no lo conocen lo leen en public/sw.js.
+ */
+export function mensajePush(a: Aviso, base: string) {
+  return {
+    web_push: 8030,
+    notification: {
+      title: a.titulo,
+      body: a.cuerpo,
+      navigate: new URL(a.url, base).href,
+      lang: "es",
+      tag: a.clave,
+    },
+  };
 }

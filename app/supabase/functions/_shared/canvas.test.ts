@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { CanvasApi, LecturaFallida, siguiente, snapshotCurso, TokenInvalido } from "./canvas.ts";
+import {
+  CanvasApi,
+  estaEntregada,
+  LecturaFallida,
+  siguiente,
+  snapshotCurso,
+  TokenInvalido,
+} from "./canvas.ts";
 
 const BASE = "https://udd.instructure.com";
 
@@ -101,4 +108,21 @@ Deno.test("un 500 persistente es lectura fallida, no lista vacia", async () => {
     fetchFalso({ "/api/v1/courses/8/assignments": { status: 500, body: {} } }),
   );
   await assert.rejects(() => snapshotCurso(api, 8), LecturaFallida);
+});
+
+Deno.test("una tarea enviada, con nota o eximida ya no esta pendiente", () => {
+  assert.equal(estaEntregada({ id: 1 }), false);
+  assert.equal(
+    estaEntregada({ id: 1, submission: { workflow_state: "unsubmitted", submitted_at: null } }),
+    false,
+  );
+  assert.equal(
+    estaEntregada({
+      id: 1,
+      submission: { workflow_state: "submitted", submitted_at: "2026-11-01T00:00:00Z" },
+    }),
+    true,
+  );
+  assert.equal(estaEntregada({ id: 1, submission: { workflow_state: "graded" } }), true);
+  assert.equal(estaEntregada({ id: 1, submission: { workflow_state: "unsubmitted", excused: true } }), true);
 });

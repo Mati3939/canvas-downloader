@@ -27,4 +27,9 @@ describe("rutaSegura", () => {
   test("rechaza el truco de la barra invertida", () => {
     expect(rutaSegura("/\\evil.com")).toBe("/");
   });
+
+  test("rechaza un tab o salto de linea, que el navegador se salta", () => {
+    expect(rutaSegura("/\t/evil.com")).toBe("/");
+    expect(rutaSegura("/\n/evil.com")).toBe("/");
+  });
 });

@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Curso } from "@/lib/tipos";
 
 const MENSAJE_ERROR =
-  "No se pudo cargar tu horario. Intenta de nuevo mas tarde.";
+  "No se pudo cargar tu horario. Intenta de nuevo más tarde.";
 const SEMANAS_MAX = 5;
 const DIAS = 6; // lunes a sabado
 

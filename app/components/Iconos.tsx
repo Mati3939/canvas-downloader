@@ -114,3 +114,59 @@ export function IconoRefrescar({ className = "h-4 w-4" }: Props) {
     </svg>
   );
 }
+
+export function IconoBuscar({ className = "h-5 w-5" }: Props) {
+  return (
+    <svg {...base} strokeWidth={2} className={className}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+    </svg>
+  );
+}
+
+export function IconoReproducir({ className = "h-5 w-5" }: Props) {
+  return (
+    <svg {...base} fill="currentColor" className={className}>
+      <path d="M7.5 5v14l11.5-7Z" />
+    </svg>
+  );
+}
+
+export function IconoPausa({ className = "h-5 w-5" }: Props) {
+  return (
+    <svg {...base} strokeWidth={4} className={className}>
+      <path d="M8.5 6v12M15.5 6v12" />
+    </svg>
+  );
+}
+
+/** Flecha circular con el 15 adentro. `adelante` la voltea. */
+export function IconoSaltar15({ className = "h-6 w-6", adelante = false }: Props & { adelante?: boolean }) {
+  return (
+    <svg {...base} className={className}>
+      <g transform={adelante ? "matrix(-1 0 0 1 24 0)" : undefined}>
+        <path d="M4.5 12a7.5 7.5 0 1 0 2.6-5.7" />
+        <path d="M7.6 2.8 6.8 6.6l3.8.7" />
+      </g>
+      <text x="12" y="14.8" textAnchor="middle" fontSize="7.2" fontWeight="700" fill="currentColor" stroke="none">
+        15
+      </text>
+    </svg>
+  );
+}
+
+export function IconoDestello({ className = "h-5 w-5" }: Props) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 3.5c.6 4.6 3 7.4 8.5 8.5-5.5 1.1-7.9 3.9-8.5 8.5-.6-4.6-3-7.4-8.5-8.5 5.5-1.1 7.9-3.9 8.5-8.5Z" />
+    </svg>
+  );
+}
+
+export function IconoGuia({ className = "h-5 w-5" }: Props) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 6.5C10 5 7.5 4.5 4 4.5v13.5c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4.5c-3.5 0-6 .5-8 2Zm0 0V20" />
+    </svg>
+  );
+}

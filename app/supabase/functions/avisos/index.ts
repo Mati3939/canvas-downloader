@@ -10,10 +10,11 @@
 // push_vapid, que solo puede leer la service key.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { autorizar, clienteAdmin, CORS, respuesta, sanitizar } from "../_shared/acceso.ts";
-import { type Aviso, elegirAvisos, type Preferencias } from "../_shared/avisos.ts";
+import { type Aviso, elegirAvisos, mensajePush, type Preferencias } from "../_shared/avisos.ts";
 import { type ClavesVapid, enviar, generarClavesVapid, type Suscripcion } from "../_shared/webpush.ts";
 
-const CONTACTO = Deno.env.get("AVISOS_CONTACTO") ?? "https://better-canvas-umber.vercel.app";
+const APP = Deno.env.get("APP_URL") ?? "https://better-canvas-umber.vercel.app";
+const CONTACTO = Deno.env.get("AVISOS_CONTACTO") ?? APP;
 const MAX_POR_CORRIDA = 8;
 const PREFERENCIAS_BASE: Preferencias = { clases: true, anuncios: true, entregas: true };
 
@@ -36,7 +37,7 @@ async function mandar(sb: SupabaseClient, subs: Suscripcion[], avisos: Aviso[], 
     for (const sub of subs) {
       if (vencidas.has(sub.endpoint)) continue;
       try {
-        const r = await enviar(sub, { ...aviso, tag: aviso.clave }, claves, CONTACTO);
+        const r = await enviar(sub, mensajePush(aviso, APP), claves, CONTACTO);
         if (r === "ok") enviados++;
         if (r === "vencida") vencidas.add(sub.endpoint);
       } catch (e) {
@@ -52,7 +53,7 @@ async function avisosDeUsuario(sb: SupabaseClient, userId: string, ahora: Date):
   const t = ahora.getTime();
   const iso = (ms: number) => new Date(t + ms).toISOString();
   const H = 3_600_000;
-  const [pref, cursos, eventos, anuncios, entregas] = await Promise.all([
+  const [pref, cursos, eventos, anuncios, entregas, fechasDichas, guias] = await Promise.all([
     sb.from("avisos_preferencias").select("clases, anuncios, entregas").eq("user_id", userId).maybeSingle(),
     sb.from("courses").select("canvas_id, name, visible, activo").eq("user_id", userId),
     sb.from("calendar_events").select("google_id, title, start_at, all_day, kind").eq("user_id", userId)
@@ -63,7 +64,13 @@ async function avisosDeUsuario(sb: SupabaseClient, userId: string, ahora: Date):
     )
       .eq("inicial", false).gte("first_seen_at", iso(-12 * H)),
     sb.from("assignments").select("canvas_id, course_id, name, canvas_due_at").eq("user_id", userId)
-      .gt("canvas_due_at", iso(0)).lte("canvas_due_at", iso(24 * H)),
+      .eq("entregada", false).gt("canvas_due_at", iso(0)).lte("canvas_due_at", iso(24 * H)),
+    sb.from("class_moments").select("recording_id, n, course_id, titulo, fecha, inicio_s").eq(
+      "user_id",
+      userId,
+    )
+      .eq("tipo", "fecha").gte("fecha", iso(0).slice(0, 10)).lte("fecha", iso(48 * H).slice(0, 10)),
+    sb.from("guides").select("id, title, created_at").eq("user_id", userId).gte("created_at", iso(-12 * H)),
   ]);
   const ramos = new Map<number, string>();
   for (const c of cursos.data ?? []) {
@@ -75,6 +82,8 @@ async function avisosDeUsuario(sb: SupabaseClient, userId: string, ahora: Date):
       eventos: eventos.data ?? [],
       anuncios: anuncios.data ?? [],
       entregas: entregas.data ?? [],
+      fechasDichas: fechasDichas.data ?? [],
+      guias: guias.data ?? [],
       ramos,
     },
     ahora,
@@ -102,7 +111,14 @@ async function corridaProgramada(sb: SupabaseClient) {
   const claves = await clavesVapid(sb);
   let enviados = 0;
   for (const [userId, subs] of porUsuario) {
-    const candidatos = (await avisosDeUsuario(sb, userId, ahora)).slice(0, MAX_POR_CORRIDA);
+    const todos = await avisosDeUsuario(sb, userId, ahora);
+    if (todos.length === 0) continue;
+    // El tope va despues de quitar lo ya enviado: si no, con mas de 8 avisos
+    // vigentes los ultimos no saldrian nunca.
+    const { data: previos } = await sb.from("avisos_enviados").select("clave").eq("user_id", userId)
+      .in("clave", todos.map((a) => a.clave));
+    const yaEnviados = new Set((previos ?? []).map((x) => x.clave));
+    const candidatos = todos.filter((a) => !yaEnviados.has(a.clave)).slice(0, MAX_POR_CORRIDA);
     if (candidatos.length === 0) continue;
     // Se marca antes de enviar: solo salen los que no estaban marcados.
     const { data: nuevos, error } = await sb

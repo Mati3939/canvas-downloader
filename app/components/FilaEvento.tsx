@@ -22,7 +22,7 @@ export function FilaEvento({
     new Date(evento.start_at) <= ahora && ahora < new Date(evento.end_at);
   const pasado = new Date(evento.end_at) <= ahora;
   const horario = evento.all_day
-    ? "Todo el dia"
+    ? "Todo el día"
     : `${hora(evento.start_at)}–${hora(evento.end_at)}`;
 
   const contenido = (
@@ -38,7 +38,7 @@ export function FilaEvento({
         </span>
         {esEvaluacion ? (
           <span className="shrink-0 rounded-full bg-aviso-suave px-2 py-0.5 text-[11px] font-semibold text-aviso">
-            Evaluacion
+            Evaluación
           </span>
         ) : enCurso ? (
           <span className="shrink-0 rounded-full bg-exito-suave px-2 py-0.5 text-[11px] font-semibold text-exito">
@@ -48,7 +48,7 @@ export function FilaEvento({
       </div>
       <div className="flex items-start gap-2">
         {colorRamo ? (
-          <span className="mt-1.5">
+          <span className="flex h-[19px] items-center">
             <PuntoRamo color={colorRamo} />
           </span>
         ) : null}
@@ -57,7 +57,7 @@ export function FilaEvento({
             pasado ? "text-texto-2" : "text-texto"
           }`}
         >
-          {evento.title || "Sin titulo"}
+          {evento.title || "Sin título"}
         </span>
       </div>
       {evento.location ? (

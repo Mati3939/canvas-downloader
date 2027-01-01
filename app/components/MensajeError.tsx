@@ -4,7 +4,7 @@
  * nada". `mensaje` deja personalizar el texto segun la pagina.
  */
 export function MensajeError({
-  mensaje = "No se pudo cargar la informacion. Intenta de nuevo mas tarde.",
+  mensaje = "No se pudo cargar la información. Intenta de nuevo más tarde.",
 }: {
   mensaje?: string;
 }) {

@@ -7,6 +7,8 @@ import {
   type AnuncioResumen,
 } from "@/components/FilaAnuncio";
 import { FilaArchivo } from "@/components/FilaArchivo";
+import { COLUMNAS_GUIA, FilaGuia, type GuiaResumen } from "@/components/FilaGuia";
+import { FilaClase } from "@/components/FilaClase";
 import { FilaTarea } from "@/components/FilaTarea";
 import {
   ListaModulos,
@@ -18,6 +20,7 @@ import { PestanasRamo } from "@/components/PestanasRamo";
 import { Novedad } from "@/components/Novedad";
 import { colorRamo } from "@/lib/colores";
 import { MS_POR_DIA } from "@/lib/fechas";
+import { COLUMNAS_GRABACION_LISTA, type FilaGrabacion } from "@/lib/grabaciones";
 import { agruparMaterial } from "@/lib/material";
 import {
   armarNovedades,
@@ -36,7 +39,7 @@ import type { Archivo, Curso } from "@/lib/tipos";
 
 const DIAS_LO_NUEVO = 30;
 const MENSAJE_ERROR =
-  "No se pudo cargar la informacion de este ramo. Intenta de nuevo mas tarde.";
+  "No se pudo cargar la información de este ramo. Intenta de nuevo más tarde.";
 
 const COLUMNAS_CURSO = "canvas_id, name, role, canvas_url, drive_url, position";
 const COLUMNAS_MODULOS = "canvas_id, name, position";
@@ -45,10 +48,11 @@ const COLUMNAS_ITEMS =
 
 const PESTANAS = [
   { valor: "nuevo", etiqueta: "Lo nuevo" },
+  { valor: "clases", etiqueta: "Clases" },
   { valor: "anuncios", etiqueta: "Anuncios" },
   { valor: "tareas", etiqueta: "Tareas" },
   { valor: "material", etiqueta: "Material" },
-  { valor: "modulos", etiqueta: "Modulos" },
+  { valor: "modulos", etiqueta: "Módulos" },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]["valor"];
 
@@ -85,6 +89,8 @@ export default async function PaginaRamo({
     itemsRes,
     todosAnunciosRes,
     todasTareasRes,
+    clasesRes,
+    guiasRes,
   ] = await Promise.all([
     supabase
       .from("courses")
@@ -121,6 +127,17 @@ export default async function PaginaRamo({
       .from("assignments")
       .select(COLUMNAS_TAREA_RESUMEN)
       .eq("course_id", cursoId),
+    supabase
+      .from("recordings")
+      .select(COLUMNAS_GRABACION_LISTA)
+      .eq("course_id", cursoId)
+      .order("started_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("guides")
+      .select(COLUMNAS_GUIA)
+      .eq("course_id", cursoId)
+      .order("updated_at", { ascending: false }),
   ]);
 
   if (cursoRes.error) {
@@ -160,6 +177,8 @@ export default async function PaginaRamo({
   const modulos = (modulosRes.data ?? []) as ModuloResumen[];
   const items = (itemsRes.data ?? []) as ItemModuloResumen[];
   const todosAnuncios = (todosAnunciosRes.data ?? []) as AnuncioResumen[];
+  const clases = (clasesRes.data ?? []) as unknown as FilaGrabacion[];
+  const guias = (guiasRes.data ?? []) as GuiaResumen[];
   const tareasOrdenadas = ordenarTareas(
     (todasTareasRes.data ?? []) as TareaResumen[],
     ahora,
@@ -219,7 +238,7 @@ export default async function PaginaRamo({
               contenido:
                 novedades.length === 0 ? (
                   <p className="text-sm text-texto-2">
-                    No hay nada nuevo en los ultimos {DIAS_LO_NUEVO} dias.
+                    No hay nada nuevo en los últimos {DIAS_LO_NUEVO} días.
                   </p>
                 ) : (
                   <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
@@ -233,6 +252,39 @@ export default async function PaginaRamo({
                       />
                     ))}
                   </ul>
+                ),
+            },
+            {
+              valor: "clases",
+              etiqueta: "Clases",
+              contenido:
+                clases.length + guias.length === 0 ? (
+                  <p className="text-sm text-texto-2">
+                    Todavía no grabas clases de este ramo.
+                  </p>
+                ) : (
+                  <div className="flex max-w-3xl flex-col gap-5">
+                    {guias.length > 0 ? (
+                      <section className="flex flex-col gap-2">
+                        <h2 className="text-sm font-semibold text-texto">Guías</h2>
+                        <ul className="divide-y divide-borde/80 overflow-hidden rounded-[20px] bg-superficie shadow-tarjeta">
+                          {guias.map((g) => (
+                            <FilaGuia key={g.id} guia={g} ahora={ahora} color={color} />
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
+                    {clases.length > 0 ? (
+                      <section className="flex flex-col gap-2">
+                        <h2 className="text-sm font-semibold text-texto">Clases grabadas</h2>
+                        <ul className="divide-y divide-borde/80 overflow-hidden rounded-[20px] bg-superficie shadow-tarjeta">
+                          {clases.map((g) => (
+                            <FilaClase key={g.id} clase={g} color={color} />
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
+                  </div>
                 ),
             },
             {
@@ -258,7 +310,7 @@ export default async function PaginaRamo({
                 <div className="flex flex-col gap-5">
                   {(
                     [
-                      ["Proximas", tareasOrdenadas.proximas],
+                      ["Próximas", tareasOrdenadas.proximas],
                       ["Sin fecha", tareasOrdenadas.sinFecha],
                       ["Pasadas", tareasOrdenadas.pasadas],
                     ] as const
@@ -297,7 +349,7 @@ export default async function PaginaRamo({
               contenido:
                 grupos.length === 0 ? (
                   <p className="text-sm text-texto-2">
-                    Todavia no hay material sincronizado de este ramo.
+                    Todavía no hay material sincronizado de este ramo.
                   </p>
                 ) : (
                   <div className="columns-1 gap-3 lg:columns-2 2xl:columns-3">
@@ -325,7 +377,7 @@ export default async function PaginaRamo({
             },
             {
               valor: "modulos",
-              etiqueta: "Modulos",
+              etiqueta: "Módulos",
               contenido: (
                 <ListaModulos
                   modulos={modulos}

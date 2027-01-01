@@ -16,10 +16,12 @@ export const PESTANAS = [
   { href: "/ajustes", etiqueta: "Ajustes", Icono: IconoAjustes },
 ] as const;
 
-const SIN_PESTANAS = ["/login", "/auth", "/acerca", "/privacidad", "/grabar"];
+const SIN_PESTANAS = ["/login", "/auth", "/acerca", "/privacidad", "/grabar", "/sin-conexion", "/oauth"];
 
 export function pestanaActiva(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/" || pathname.startsWith("/ramo") || pathname.startsWith("/anuncio") || pathname.startsWith("/tarea");
+  // Clases y guias comparten pestana.
+  if (href === "/grabaciones" && pathname.startsWith("/guias")) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

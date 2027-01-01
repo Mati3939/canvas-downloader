@@ -47,7 +47,7 @@ export function ListaModulos({
   if (modulos.length === 0) {
     return (
       <p className="text-sm text-texto-2">
-        Este ramo todavia no tiene modulos.
+        Este ramo todavía no tiene módulos.
       </p>
     );
   }
