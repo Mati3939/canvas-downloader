@@ -38,8 +38,12 @@ alter table public.recordings
     check (analisis_estado in ('pendiente', 'procesando', 'listo', 'error')),
   add column if not exists analisis_intentos integer not null default 0,
   add column if not exists analisis_desde timestamptz,
-  add column if not exists conservar_audio boolean not null default false,
+  -- true solo al crear la columna: el audio que ya existia se queda (al grabarlo
+  -- nadie aviso que se borraria). Las clases nuevas parten en false, abajo.
+  add column if not exists conservar_audio boolean not null default true,
   add column if not exists audio_borrado_at timestamptz;
+
+alter table public.recordings alter column conservar_audio set default false;
 
 /** El usuario decide si el audio de una clase se guarda mas alla del plazo.
  * Es una funcion porque una clase ya transcrita no se puede editar directo. */

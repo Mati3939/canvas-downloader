@@ -18,6 +18,9 @@ language plpgsql as $$ declare n integer; begin
 exception when insufficient_privilege or raise_exception then return -1;
 end $$;
 
+select pg_temp.igual('el audio de las clases que ya existian se conserva',
+  (select conservar_audio from public.recordings where title = 'Antigua'), true);
+
 insert into auth.users values
   ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b');
 

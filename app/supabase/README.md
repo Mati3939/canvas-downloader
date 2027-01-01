@@ -6,7 +6,7 @@ functions hacen su trabajo en la nube, programadas con `pg_cron`.
 | Funcion | Que hace | Cuando corre |
 |---|---|---|
 | `sincronizar` | Lee Canvas (ramos activos, anuncios, tareas, modulos, archivos) y el horario desde la direccion iCal de Google Calendar, y los publica en las mismas tablas que usaba el PC. | Cada hora, y con "Sincronizar" en Ajustes. |
-| `transcribir` | Transcribe con Gemini las partes de 10 minutos de cada clase (con tiempos y quien habla), las junta, y arma el resumen, los temas y las fechas que se dijeron. Borra el audio a los 21 dias, salvo que se marque "Guardar siempre el audio". | Al subir cada parte, y cada 2 minutos si queda algo pendiente. |
+| `transcribir` | Transcribe con Gemini las partes de 10 minutos de cada clase (con tiempos y quien habla), las junta, y arma el resumen, los temas y las fechas que se dijeron. Borra el audio a los 21 dias, salvo que se marque "Guardar siempre el audio" (las clases grabadas antes de la migracion 0006 quedan marcadas). | Al subir cada parte, y cada 2 minutos si queda algo pendiente. |
 | `avisos` | Avisos al celular (Web Push): clase que empieza, anuncios nuevos, entregas sin hacer o pruebas a menos de 24 horas, fechas que se dijeron en clase y guias nuevas. Crea su propio par de claves VAPID la primera vez. | Cada 5 minutos, solo si alguien activo los avisos. |
 | `material` | Pide a Canvas la direccion temporal de un archivo del ramo, para que el conector de Claude lea su texto. El token de Canvas no sale de la funcion. | Cuando Claude lee un archivo. |
 

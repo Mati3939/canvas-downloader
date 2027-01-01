@@ -52,7 +52,8 @@ export default function PrivacidadPage() {
           dirección del calendario se guardan en el servidor y el navegador no
           puede volver a leerlos. Los audios se guardan en un almacenamiento
           privado al que solo tu cuenta tiene acceso, y se borran solos 21 días
-          después de la clase, salvo los que pidas guardar.
+          después de la clase, salvo los que pidas guardar y los que grabaste
+          antes de que existiera este plazo.
         </p>
       </section>
 
